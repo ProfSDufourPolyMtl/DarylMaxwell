@@ -1,0 +1,52 @@
+
+ENTENTE PRÉLIMINAIRE SUR L'UTILISATION DE DARYLMAXWELL
+======================================================
+
+DÉFINITIONS
+-----------
+
+Le projet: projet basé sur la co-supervision par Frédéric Sirois et Steven
+Dufour des travaux du chercheur post-doctoral Roland Rivard pour l'écriture d'un
+solveur pour la discrétisation des équations de Maxwell qui s'est déroulé du 1er
+mai 2013 au 1er mai 2014.
+
+Les participants: les participants du projet, i.e. Roland Rivard, Frédéric
+Sirois et Steven Dufour.
+
+Le code: le solveur basé sur la structure et sur le noyau de calcul
+éléments-finis développé avant le début du projet, dans le cadre du projet de
+doctorat de Roland Rivard et supervisé par Steven Dufour, augmenté des
+composantes nécessaires à la discrétisation des équations de Maxwell développées
+dans le cadre du projet et qui est rendu disponible aux participants sur le site
+de travail collaboratif GitHub à l'adresse:
+
+         https://github.com/ProfSDufourPolyMtl/DarylMaxwell.git
+
+L'ENTENTE
+---------
+
+Les participants sont d'accord sur les points suivants:
+
+- Tous les développements faits avant et pendant le projet et qui ont mené au
+code viennent sans garantie;
+
+- Une fois le projet terminé, les participants ne sont pas tenus de corriger les
+erreurs trouvées dans le code;
+
+- Une fois le projet terminé, les participants ne sont pas tenus de former les
+utilisateurs futurs du code ou d'écrire de la documentation;
+
+- Un des participants du projet ne peut empêcher les autres participants du
+projet à utiliser le code ou une partie de celui-ci comme bon lui semble;
+
+- Toute entente future d'un des participants du projet avec un tiers à propos du
+code ou d'une partie de ce code ne peut contraindre les autres participants à
+utiliser le code, quelle que soit la façon;
+
+- Un participant qui décide de travailler avec un tiers avec le code ou une
+extension du code (en excluant les projets d'étudiants des participants) devra
+en informer les autres participants en communiquant a) le nom du tiers b) son
+affiliation c) une courte description de l'utilisation qui sera faite du code;
+
+- Cette entente devra être communiquée à tous les futurs usagers du code ou
+d'une de ses parties et elle devra toujours accompagner le code.
