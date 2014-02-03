@@ -204,7 +204,7 @@
             
          elseif(tag==5 .or. tag==6 .or. tag==7 .or. tag==8)then
             PQType     = 'POWERLAW'
-            PQParam(1:3) = (/1.0d-4,1.0d0/(CST_PI*1.0d-4),10.0d0/)
+            PQParam(1:3) = (/1.0d-4,1.0d0/(CST_PI*1.0d-4),30.0d0/)
          endif
       
       case('EPS')

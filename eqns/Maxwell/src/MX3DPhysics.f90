@@ -659,9 +659,9 @@
       do k = 1, n
          CurlHNorm = NORM2(CurlHk(1:3,k))
          rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
+         rho       = E0*rho/abs(Jc)         
+         if(rho < epsilon(1.0d0)) rho = 0.0d0
          
-         if(rho < 1.0d-16) rho = 0.0d0
-         rho       = E0*rho/abs(Jc)
          
          rhok(1,1,k) = rho
          rhok(2,1,k) = 0.0d0
@@ -704,8 +704,8 @@
       double precision                          :: CurlHkMdUnNorm
       double precision, dimension(3)            :: CurlHkdUn
       double precision                          :: drho
-      double precision                          :: drhoM
-      double precision                          :: drhoP
+      double precision                          :: rhoM
+      double precision                          :: rhoP
 
 ! INITIALISATION
       invDu = 0.5d0/CST_DU
@@ -730,14 +730,15 @@
             CurlHkMdUnNorm = NORM2(CurlHkdUn)
 
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
-            drhoM = (CurlHkMdUnNorm/abs(Jc))**(r-1)
-            if(drhoM < 1.0d-16) drhoM = 0.0d0
+            rhoM = (CurlHkMdUnNorm/abs(Jc))**(r-1)
+            rhoM = E0*rhoM/abs(Jc)
+            if(rhoM < epsilon(1.0d0)) rhoM = 0.0d0
+                       
+            rhoP = (CurlHkPdUnNorm/abs(Jc))**(r-1)
+            rhoP = E0*rhoP/abs(Jc)
+            if(rhoP < epsilon(1.0d0)) rhoP = 0.0d0
             
-            
-            drhoP = (CurlHkPdUnNorm/abs(Jc))**(r-1)
-            if(drhoP < 1.0d-16) drhoP = 0.0d0
-            
-            drho = E0*(drhoP - drhoM)*invDu/abs(Jc)            
+            drho = (rhoP - rhoM)*invDu          
             drhok(i,1,1,k) = drho
             drhok(i,2,1,k) = 0.0d0
             drhok(i,3,1,k) = 0.0d0
@@ -822,8 +823,8 @@
       double precision                          :: invDu
       double precision, dimension(3)            :: HkdUn
       double precision                          :: dmu
-      double precision                          :: dmuM
-      double precision                          :: dmuP
+      double precision                          :: muM
+      double precision                          :: muP
 
 ! INITIALISATION
       invDu = 0.5d0/CST_DU
@@ -838,17 +839,17 @@
      &      (
      &      HVI, CST_DU, Hk(1:3,k), i, k, HkdUn(1:3), err
      &      )
-            dmuP = mu0*muMax*NORMAL(HkdUn(1:3), mean, stddev)
+            muP = mu0*muMax*NORMAL(HkdUn(1:3), mean, stddev)
 
 ! ON SHIFT A GAUCHE DE dU 
             call ShiftBkVI
      &      (
      &      HVI, -CST_DU, Hk(1:3,k), i, k, HkdUn(1:3), err
      &      )
-            dmuM = mu0*muMax*NORMAL(HkdUn(1:3), mean, stddev)
+            muM = mu0*muMax*NORMAL(HkdUn(1:3), mean, stddev)
 
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE           
-            dmu = (dmuP - dmuM)*invDu          
+            dmu = (muP - muM)*invDu          
             dmuk(i,1,1,k) = dmu
             dmuk(i,2,1,k) = 0.0d0
             dmuk(i,3,1,k) = 0.0d0
@@ -1003,6 +1004,7 @@
       
       
       NORMAL = EXP(-0.5d0*((NORM2(x)-mu)/sigma)**2.0d0)
+      if(NORMAL < epsilon(1.0d0)) NORMAL = 0.0d0
       return 
       end function NORMAL  
 !======================================================================!

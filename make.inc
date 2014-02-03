@@ -23,18 +23,18 @@ DARYL_CCFLAGS  = -O2 -m64
 # EMPLACEMENT DES LIBRAIRIES
 # Vous pouvez utiliser le chemin absolu.
 
-ANN_PATH     = $(HOME)/.../Daryl/dep/ann_1.1.2
-BLAS_PATH    = $(HOME)/.../Daryl/dep/BLAS
-LAPACK_PATH  = $(HOME)/.../Daryl/dep/lapack-3.5.0
-UFCONFIG_PATH= $(HOME)/.../Daryl/dep/SuiteSparse/SuiteSparse_config
-UMFPACK_PATH = $(HOME)/.../Daryl/dep/SuiteSparse/UMFPACK
-AMD_PATH     = $(HOME)/.../Daryl/dep/SuiteSparse/AMD
-CHOLMOD_PATH = $(HOME)/.../Daryl/dep/SuiteSparse/CHOLMOD
-COLAMD_PATH  = $(HOME)/.../Daryl/dep/SuiteSparse/COLAMD
-CCOLAMD_PATH = $(HOME)/.../Daryl/dep/SuiteSparse/CCOLAMD
-CAMD_PATH    = $(HOME)/.../Daryl/dep/SuiteSparse/CAMD
-METIS_PATH   = $(HOME)/.../Daryl/dep/metis-4.0.3
-PARDISO_PATH = $(HOME)/.../Daryl/dep
+ANN_PATH     = /opt/ann_1.1.2
+BLAS_PATH    = /opt/BLAS
+LAPACK_PATH  = /opt/lapack-3.5.0
+UFCONFIG_PATH= /opt/SuiteSparse-4.2.1/SuiteSparse_config
+UMFPACK_PATH = /opt/SuiteSparse-4.2.1/UMFPACK
+AMD_PATH     = /opt/SuiteSparse-4.2.1/AMD
+CHOLMOD_PATH = /opt/SuiteSparse-4.2.1/CHOLMOD
+COLAMD_PATH  = /opt/SuiteSparse-4.2.1/COLAMD
+CCOLAMD_PATH = /opt/SuiteSparse-4.2.1/CCOLAMD
+CAMD_PATH    = /opt/SuiteSparse-4.2.1/CAMD
+METIS_PATH   = /opt/metis-4.0.3
+PARDISO_PATH = /opt/pardiso
 
 
 # Inscrire le nom des lib pour chaque chemin.
@@ -49,4 +49,4 @@ COLAMD_LIB   = -L$(COLAMD_PATH)/Lib/ -lcolamd
 CCOLAMD_LIB  = -L$(CCOLAMD_PATH)/Lib/ -lccolamd 
 CAMD_LIB     = -L$(CAMD_PATH)/Lib/ -lcamd
 METIS_LIB    = -L$(METIS_PATH)/ -lmetis
-PARDISO_LIB  = -L$(PARDISO_PATH)/ -lpardiso500-MACOS-X86-64 $(BLAS_LIB) $(LAPACK_LIB) -liomp5
+PARDISO_LIB  = -L$(PARDISO_PATH)/ -lpardiso412-GNU450-X86-64 $(LAPACK_LIB) $(BLAS_LIB) -fopenmp -lpthread -lm

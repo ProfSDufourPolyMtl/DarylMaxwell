@@ -1162,7 +1162,7 @@
          
          SOC = StatusOfConvergence
      &  (
-     &   NLS, SNRMP, dSNRMP, dSNRMINF, ResNRMP, Res0NRMP, iterNb, 
+     &   NLS, SNRMP, dSNRMP, dSNRMINF, ResNRMP+1.0d0, Res0NRMP, iterNb, 
      &   NLS%maxPicard + NLS%maxNewton
      &  )
      

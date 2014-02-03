@@ -864,10 +864,10 @@
      &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
      &     )
       
-      call MXGradPermeability
-     &     (
-     &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
-     &     )
+!       call MXGradPermeability
+!      &     (
+!      &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
+!      &     )
      
       call MXResistivity
      &     (
@@ -881,11 +881,11 @@
      &   MXE%dmuk, MXE%dU, err
      &   )
      
-         call MXDGradPermeability
-     &   (
-     &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
-     &   MXE%dGradmuk, MXE%dU, err
-     &   )
+!          call MXDGradPermeability
+!      &   (
+!      &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
+!      &   MXE%dGradmuk, MXE%dU, err
+!      &   )
      
          call MXDResistivity
      &   (
@@ -964,7 +964,8 @@
      &   dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D, MXE%Weight3D,  
      &   MXE%absJac3D, buildMat, diff, MXE%elMat, MXE%elRHS, err
      &   )   
-
+         
+         if(diff)then 
          call VectGradMuMass
      &   (
      &   MXE%RW, MXE%ED, MXE%H, MXE%dHdt, MXE%BkPsiH, MXE%Hk, MXE%DHkDt, 
@@ -972,6 +973,7 @@
      &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
      &   MXE%elRHS, err
      &   )    
+         endif
       endif
 
       err = OK()

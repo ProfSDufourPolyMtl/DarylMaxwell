@@ -126,7 +126,7 @@
       Flux = 0.0d0
       N = (/0.0d0, 0.0d0, 0.0d0/)
       
-      I = 1.0d0
+      I = 1.0d1
 !       open(unit=666,file='intensity',action='read')
 !       read(666,*) I
 !       close(666)
@@ -222,7 +222,7 @@
       case('RHO')
          if(tag==1 .or. tag==2 .or. tag==3 .or. tag==4)then
             PQType     = 'CONSTANT'
-            PQParam(1) = 1.0d0
+            PQParam(1) = 1.0d-4
             
          elseif(tag==5 .or. tag==6 .or. tag==7 .or. tag==8)then
             PQType     = 'CONSTANT'
