@@ -1,0 +1,18 @@
+#!/bin/bash
+
+rm -f data.m
+echo 'A = [' > data.m
+
+for f in `ls *.sol`
+do
+   tail -n4 $f  >> data.m
+done 
+echo '];' >> data.m
+
+echo 'l = length(A);' >> data.m
+echo 'H=reshape(A,4,l/4);' >> data.m
+
+echo 't  = H(1,:);' >> data.m
+echo 'dt = H(2,:);' >> data.m
+echo 'Pt = H(3,:);' >> data.m
+echo 'Ic = H(4,:);' >> data.m

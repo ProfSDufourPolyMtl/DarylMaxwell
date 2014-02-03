@@ -661,8 +661,7 @@
          rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
          rho       = E0*rho/abs(Jc)         
          if(rho < epsilon(1.0d0)) rho = 0.0d0
-         
-         
+              
          rhok(1,1,k) = rho
          rhok(2,1,k) = 0.0d0
          rhok(3,1,k) = 0.0d0
