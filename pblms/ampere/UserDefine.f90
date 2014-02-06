@@ -182,7 +182,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      double precision function Flux(tag, t, N, flag)
+      double precision function Current(tag, t, N, flag)
       implicit none 
 ! ARGUMENT(S)
       integer                                   :: tag
@@ -204,11 +204,11 @@
 
 ! INITIALISATION DES FLAGS
       flag = 0
-      Flux = 0.0d0
+      Current = 0.0d0
       N = (/0.0d0, 0.0d0, 0.0d0/)
 
       return
-      end function Flux
+      end function Current
 !======================================================================!
 !                                                                      !
 !======================================================================!

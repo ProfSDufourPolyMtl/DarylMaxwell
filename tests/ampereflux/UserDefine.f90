@@ -96,7 +96,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      double precision function Flux(tag, t, N, flag)
+      double precision function Current(tag, t, N, flag)
       implicit none 
 ! ARGUMENT(S)
       integer                                   :: tag
@@ -105,31 +105,31 @@
       integer                                   :: flag
 
 ! NOTES:
-! 1) LE Flux EST UNE CONSTANTE PAR SURFACE QUI NE PEUT DEPENDRE QUE 
+! 1) LE Current EST UNE CONSTANTE PAR SURFACE QUI NE PEUT DEPENDRE QUE 
 !    DU TEMPS. (LA DEPENDANCE EN TEMPS N'EST PAS IMPLEMENTEE.)
 ! 2) LADITE SURFACE DOIT ETRE PLANE. DE CE FAIT, ON A QUE LA NORMALE 
 !    N EST UN VECTEUR CONSTANT.
 ! 3) ICI LE FLAG PERMET D'IDENTIFIER LE NUMERO DE L'ENTREE ET LA 
 !    PRESENCE D'UNE CONDITION.
-!    0 => PAS DE Flux IMPOSE SUR CETTE SURFACE.
-!    I => UN Flux EST IMPOSE SUR CETTE SURFACE ET CELLE-CI APPARTIENT
+!    0 => PAS DE Current IMPOSE SUR CETTE SURFACE.
+!    I => UN Current EST IMPOSE SUR CETTE SURFACE ET CELLE-CI APPARTIENT
 !         A L'ENTREE I. CETTE ASTUCE PERMET DE GERER LES ENTREES FORMEES
 !         DE PLUS D'UNE SURFACE. E.G. UN CERCLE FORME DE 4 QUARTS.
 
 ! INITIALISATION DES FLAGS
       flag = 0
-      Flux = 0.0d0
+      Current = 0.0d0
       N = (/0.0d0, 0.0d0, 0.0d0/)
 
 ! CORPS DE LA FONCTION
       if(tag == 12 ) then 
-         Flux = CST_Pi*(0.01d0)**2.0d0
+         Current = CST_Pi*(0.01d0)**2.0d0
          N = (/0.0d0, 0.0d0, 1.0d0/)
          flag = 1
       endif  
 
       return
-      end function Flux
+      end function Current
 !======================================================================!
 !                                                                      !
 !======================================================================!

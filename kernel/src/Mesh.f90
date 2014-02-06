@@ -24,7 +24,7 @@
 ! CONSTANTES PROPRE AU MODULE                                          !
 !======================================================================!
       integer, parameter, private               :: MAXTAG       = 16
-      integer, parameter, private               :: MAXFLUX     = 16
+      integer, parameter, private               :: MAXCURRENT   = 16
       integer, parameter, private               :: MAXOPTIONAL  = 64
 
 !======================================================================!
@@ -120,12 +120,13 @@
       integer, dimension(:,:), pointer          :: FaceVert     =>NULL()
 
 ! MULTIPLICATEURS DE LAGRANGE POUR L'IMPOSITION D'UN Flux EN ENTREE
-      integer                                   :: QNbDOF      = 0
-      integer, dimension(:), pointer            :: QNumbr      =>NULL()
-      integer                                   :: QNbData     = 0
-      logical                                   :: isFlux     =.false.
-      integer, dimension(:), pointer            :: QData       =>NULL()
-      integer                                   :: QNbUnknown  = 0
+      integer                                   :: INbDOF      = 0
+      integer, dimension(:), pointer            :: INumbr      =>NULL()
+      integer                                   :: INbData     = 0
+      logical                                   :: isCurrent   =.false.
+      integer, dimension(:), pointer            :: IData       =>NULL()
+      integer, dimension(:), pointer            :: IFlag       =>NULL()
+      integer                                   :: INbUnknown  = 0
 
 ! NOMBRE DE DEGRES DE LIBERTE
       integer                                   :: nbDOF        = 0
@@ -483,8 +484,8 @@
 ! 
 ! INITIALISATION DES CONDITIONS DE FluxS
       if(message) write(IOS_STDOUT,'(a)') 
-     &   "|       * Initialisation des conditions de Fluxs            |"
-      call FluxInitialize(MD, err)
+     &   "|       * Initialisation des conditions de courrants        |"
+      call CurrentInitialize(MD, err)
 
 ! CONSTRUCTION DES TABLES NUMER
       if(message) write(IOS_STDOUT,'(a)') 
@@ -626,14 +627,19 @@
          nullify(MD%elementList)
       endif
 
-      if(associated(MD%QNumbr)) then 
-         deallocate(MD%QNumbr)
-         nullify(MD%QNumbr)
+      if(associated(MD%INumbr)) then 
+         deallocate(MD%INumbr)
+         nullify(MD%INumbr)
       endif
       
-      if(associated(MD%QData)) then 
-         deallocate(MD%QData)
-         nullify(MD%QData)
+      if(associated(MD%IData)) then 
+         deallocate(MD%IData)
+         nullify(MD%IData)
+      endif
+      
+      if(associated(MD%IFlag)) then 
+         deallocate(MD%IFlag)
+         nullify(MD%IFlag)
       endif
       
       if(associated(MD%EdgeVert)) then 
@@ -922,9 +928,9 @@
       enddo
 
 ! GENERALEMENT CA DONNE UNE CHANCE AUX SOLVEURS ITERATIFS.
-      if(MD%isFlux) then
-         do i = 1, MD%QNbDOF
-            SOL(MD%Qnumbr(i)) = 1.0d-6
+      if(MD%isCurrent) then
+         do i = 1, MD%INbDOF
+            SOL(MD%INumbr(i)) = 1.0d-6
          enddo
       endif 
 
@@ -1275,8 +1281,8 @@
       err = OK()
       
       select case(trim(var))         
-      case('Q')
-         varNumbr  => MD%Qnumbr
+      case('I')
+         varNumbr  => MD%INumbr
 
       case default               
          ID = getVarID(var,err)
@@ -1313,8 +1319,8 @@
       case('')
          getMeshVarNbDOF = MD%nbDOF
 
-      case('Q')
-         getMeshVarNbDOF = MD%QNbDOF   
+      case('I')
+         getMeshVarNbDOF = MD%INbDOF   
 
       case default
          ID = getVarID(var, err)
@@ -1353,8 +1359,8 @@
       case('')
          getMeshVarNbUnknown = MD%nbUnknown
  
-      case('Q')
-         getMeshVarNbUnknown = MD%QnbUnknown  
+      case('I')
+         getMeshVarNbUnknown = MD%INbUnknown  
 
       case default
          ID = getVarID(var, err)
@@ -1791,12 +1797,12 @@
 ! EVALUATION 
       err = OK()
       select case(trim(var))  
-      case('Q')
+      case('I')
          LBND = 0        
          do i = 1, MAXELVAR
             LBND = LBND + MD%Var(i)%nbUnknown
          enddo
-         UBND = LBND + MD%QnbUnknown
+         UBND = LBND + MD%INbUnknown
          LBND = LBND + 1
          
          err = OK()         
@@ -2933,7 +2939,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine FluxInitialize(MD, err)
+      subroutine CurrentInitialize(MD, err)
       implicit none 
 ! ARGUMENT
       type(MeshData), intent(inout)             :: MD
@@ -2951,21 +2957,22 @@
       
 
 ! COMPTEUR DU NOMBRE DE CONTRAINTES
-      integer, dimension(MAXFLUX)              :: Counter
+      integer, dimension(MAXCURRENT)              :: Counter
       
 ! ALLOCATION
-      allocate(MD%QData(MD%nbSurfEL), stat=err)
+      allocate(MD%IData(MD%nbSurfEL), stat=err)
+      if(err == 0) allocate(MD%IFlag(MD%nbSurfEL), stat=err)
       if(err /= 0) then 
          err = MEMORY_ERR()
-         call WriteErrMessage(err, 'FluxInitialize')
+         call WriteErrMessage(err, 'CurrentInitialize')
          stop
       endif      
 
 ! INITIALISATION
       Counter    = 0
-      MD%QNbDOF  = 0
-      MD%QNbData = 0
-      MD%isFlux = .false.
+      MD%INbDOF  = 0
+      MD%INbData = 0
+      MD%isCurrent = .false.
 
       flag = 0 
       N = (/0.0d0, 0.0d0, 0.0d0/)
@@ -2976,28 +2983,29 @@
          vert(1:3) = MD%SurfElTag(1:3,i)
          el        = MD%SurfElTag(4,i)
          tag       = MD%SurfElTag(5,i)
-         ddum      = Flux(tag, 0.0d0, N, flag)
+         ddum      = Current(tag, 0.0d0, N, flag)
 
 ! VERIFICATION
-         if(flag > MAXFLUX)then
+         if(flag > MAXCURRENT)then
             WRITE(IOS_STDOUT,'(A)') 
-     &      'DEPASSEMENT DU MAXIMUM DE FluxS!'
+     &      'DEPASSEMENT DU MAXIMUM DE COURRANTS!'
             WRITE(IOS_STDOUT,'(A)') 
      &      'IL FAUT CHANGER LA VALEUR MAXIMALE DANS LE MODULE MESH.'
             stop
          endif
 
          if(flag > 0)then
-            MD%QNbDOF = MAX(MD%QNbDOF, flag)
+            MD%INbDOF = MAX(MD%INbDOF, flag)
             Counter(flag) = Counter(flag) + 1
-            MD%QNbData    = MD%QNbData + 1
-            MD%QData(MD%QNbData) = i
+            MD%INbData    = MD%INbData + 1
+            MD%IData(MD%INbData) = i
+            MD%IFlag(MD%INbData) = flag
          endif
       enddo
-      MD%isFlux = (MD%QNbDOF > 0)
+      MD%isCurrent = (MD%INbDOF > 0)
       
 ! TEST DE CONSISTENCE      
-      do i = 1, MD%QNbDOF
+      do i = 1, MD%INbDOF
          if(counter(i) == 0)then 
             err = FAILURE()
             write(IOS_STDOUT,'(a,1x,i0,1x,a)') 
@@ -3012,52 +3020,75 @@
 
       err = OK()
       return
-      end subroutine FluxInitialize
+      end subroutine CurrentInitialize
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      logical function isFlux(MD)
+      logical function isCurrent(MD)
       implicit none 
 ! ARGUMENT
       type(MeshData), intent(in)                :: MD
 
-      isFlux = MD%isFlux
+      isCurrent = MD%isCurrent
       return
-      end function isFlux
+      end function isCurrent
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      integer function GetMeshFluxNbData(MD)
+      integer function GetMeshCurrentNbData(MD)
       implicit none 
 ! ARGUMENT
       type(MeshData), intent(in)                :: MD
 
-      GetMeshFluxNbData = MD%QNbData
+      GetMeshCurrentNbData = MD%INbData
       return
-      end function GetMeshFluxNbData
+      end function GetMeshCurrentNbData
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine getMeshFluxData(MD, QData, err)
+      subroutine getMeshCurrentData(MD, IData, err)
 ! ARGUMENTS
       type(MeshData), intent(in)                      :: MD
-      integer, dimension(:), pointer, intent(out)     :: QData
+      integer, dimension(:), pointer, intent(out)     :: IData
       integer, intent(out)                            :: err
       
 ! VERIFICATION
       if(.not. MD%INITIALIZED)then
-         nullify(QData)
+         nullify(IData)
          err = FAILURE()
          call WriteErrMessage(err, 'getMeshFluxData')
          return 
       endif
 
 ! PASSAGE DU TABLEAU PAR REFERENCE
-      QData => MD%QData
+      IData => MD%IData
 
       err = OK()
       return 
-      end subroutine getMeshFluxData           
+      end subroutine getMeshCurrentData     
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine getMeshCurrentFlag(MD, IFlag, err)
+! ARGUMENTS
+      type(MeshData), intent(in)                      :: MD
+      integer, dimension(:), pointer, intent(out)     :: IFlag
+      integer, intent(out)                            :: err
+      
+! VERIFICATION
+      if(.not. MD%INITIALIZED)then
+         nullify(IFlag)
+         err = FAILURE()
+         call WriteErrMessage(err, 'getMeshFluxFlag')
+         return 
+      endif
+
+! PASSAGE DU TABLEAU PAR REFERENCE
+      IFlag => MD%IFlag
+
+      err = OK()
+      return 
+      end subroutine getMeshCurrentFlag 
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -3487,14 +3518,14 @@
       enddo
 
 ! LES MULTIPLICATEUR DE LAGRANGE (POUR LE Flux)
-      if(MD%isFlux)then
-         allocate(MD%Qnumbr(MD%QNbDOF+1), stat=err)
+      if(MD%isCurrent)then
+         allocate(MD%INumbr(MD%INbDOF+1), stat=err)
          if(err /= OK()) then 
             err = MEMORY_ERR()
             call WriteErrMessage(err, 'AllocNumbrTbl')
             return 
          endif
-         MD%Qnumbr = 0
+         MD%INumbr = 0
       endif
 
 
@@ -3546,7 +3577,7 @@
          enddo 
          MD%nbDOF =  MD%nbDOF
       endif
-      MD%nbDOF = MD%nbDOF + MD%QNbDOF             
+      MD%nbDOF = MD%nbDOF + MD%INbDOF             
       currDOF  = MD%nbDOF
 
 ! INITIALISATION ET RECHERCHE DES DDL CONNUS
@@ -3650,13 +3681,13 @@
 ! MULTIPLICATEURS DE LAGRANGE (CONDITIONS DE Flux)
 ! RAPPEL : PAR CONSTRUCTION, IL N'Y A PAS DE DDLS CONNUS POUR CETTE 
 !          VARIABLES
-      MD%QnbUnknown = 0
-      if(MD%isFlux) then
-! Q      
-         do i =1, MD%QNbDOF
+      MD%INbUnknown = 0
+      if(MD%isCurrent) then
+! I      
+         do i =1, MD%INbDOF
             MD%nbUnknown  = MD%nbUnknown  + 1
-            MD%QnbUnknown = MD%QnbUnknown + 1
-            MD%Qnumbr(i)  = MD%nbUnknown
+            MD%INbUnknown = MD%INbUnknown + 1
+            MD%INumbr(i)  = MD%nbUnknown
          enddo
       endif       
 

@@ -2044,4 +2044,92 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
+      integer function IDICHOSEARCH(VAL,TBL,FINDEX,LINDEX)
+      implicit none 
+! ARGUMENTS
+      integer, intent(in)                       :: VAL
+      integer, dimension(:), intent(in)         :: TBL
+      integer, intent(in)                       :: FINDEX
+      integer, intent(in)                       :: LINDEX
+      
+! VARIABLES
+      integer                                   :: FID
+      integer                                   :: LID
+      integer                                   :: CID
+      integer                                   :: INC
+      
+! RECHERCHE DICOTOMIQUE
+      FID = FINDEX
+      LID = LINDEX + 1
+      INC = (LID - FID)/2
+      CID = FID + INC
+
+      do while ((INC /= 0) .and. (TBL(CID) /= VAL))
+
+         if( TBL(CID) < VAL)then
+             FID = CID
+         else
+             LID = CID
+         endif
+
+         INC = (LID - FID)/2
+         CID = FID + INC
+      enddo   
+      
+! RETOUR DE L'INDICE RECHERCHE
+      if (TBL(CID) == VAL)then
+         IDICHOSEARCH = CID
+      else
+         IDICHOSEARCH = 0
+      endif
+      
+      return
+      end function IDICHOSEARCH   
+!======================================================================!
+!                                                                      !
+!======================================================================!     
+      integer function DDICHOSEARCH(VAL,TBL,FINDEX,LINDEX)
+      implicit none 
+! ARGUMENTS
+      double precision, intent(in)              :: VAL
+      double precision, dimension(:), intent(in):: TBL
+      integer, intent(in)                       :: FINDEX
+      integer, intent(in)                       :: LINDEX
+      
+! VARIABLES
+      integer                                   :: FID
+      integer                                   :: LID
+      integer                                   :: CID
+      integer                                   :: INC
+      
+! RECHERCHE DICOTOMIQUE
+      FID = FINDEX
+      LID = LINDEX + 1
+      INC = (LID - FID)/2
+      CID = FID + INC
+
+      do while ((INC /= 0) .and. (TBL(CID) /= VAL))
+
+         if( TBL(CID) < VAL)then
+             FID = CID
+         else
+             LID = CID
+         endif
+
+         INC = (LID - FID)/2
+         CID = FID + INC
+      enddo   
+      
+! RETOUR DE L'INDICE RECHERCHE
+      if (TBL(CID) == VAL)then
+         DDICHOSEARCH = CID
+      else
+         DDICHOSEARCH = 0
+      endif
+      
+      return
+      end function DDICHOSEARCH   
+!======================================================================!
+!                                                                      !
+!======================================================================!
       end module BlasAddonsMod
