@@ -3953,6 +3953,8 @@
 
 ! INITIALISATION
       call IZEROS(MD%nbNode, MD%nbNodeTag)
+      call IZEROS(VMD%nbEdge, VMD%nbEdgeTag)
+      call IZEROS(VMD%nbFace, VMD%nbFaceTag)
 
 ! RECUPERATION D'INFORMATION SUR L'ELEMENT DE REFERENCE
       elNbEdgeNode = getElVarNbEdgeNode(MD%ED, '', err)
