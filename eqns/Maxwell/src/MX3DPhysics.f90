@@ -660,7 +660,7 @@
          CurlHNorm = NORM2(CurlHk(1:3,k))
          rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
          rho       = E0*rho/abs(Jc)         
-         if(rho < epsilon(1.0d0)) rho = 0.0d0
+         if(rho < epsilon(1.0d0)) rho = epsilon(1.0d0)
               
          rhok(1,1,k) = rho
          rhok(2,1,k) = 0.0d0
@@ -731,11 +731,11 @@
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
             rhoM = (CurlHkMdUnNorm/abs(Jc))**(r-1)
             rhoM = E0*rhoM/abs(Jc)
-            if(rhoM < epsilon(1.0d0)) rhoM = 0.0d0
+            if(rhoM < epsilon(1.0d0)) rhoM = epsilon(1.0d0)
                        
             rhoP = (CurlHkPdUnNorm/abs(Jc))**(r-1)
             rhoP = E0*rhoP/abs(Jc)
-            if(rhoP < epsilon(1.0d0)) rhoP = 0.0d0
+            if(rhoP < epsilon(1.0d0)) rhoP = epsilon(1.0d0)
             
             drho = (rhoP - rhoM)*invDu          
             drhok(i,1,1,k) = drho
@@ -780,7 +780,7 @@
 
 ! CALCUL DE LA VISCOSITE SELON LA LOI DE PUISSANCE
       do k = 1, n
-         mu = mu0*muMax*NORMAL(Hk(1:3,k), mean, stddev)
+         mu = mu0*(muMax*NORMAL(Hk(1:3,k), mean, stddev) + 1.0d0)
          
          muk(1,1,k) = mu
          muk(2,1,k) = 0.0d0
