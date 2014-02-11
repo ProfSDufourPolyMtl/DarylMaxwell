@@ -119,7 +119,7 @@
       integer                                   :: nbFace
       integer, dimension(:,:), pointer          :: FaceVert     =>NULL()
 
-! MULTIPLICATEURS DE LAGRANGE POUR L'IMPOSITION D'UN Flux EN ENTREE
+! MULTIPLICATEURS DE LAGRANGE POUR L'IMPOSITION D'UN COURRANT
       integer                                   :: INbDOF      = 0
       integer, dimension(:), pointer            :: INumbr      =>NULL()
       integer                                   :: INbData     = 0

@@ -2519,6 +2519,136 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
+      subroutine ComputeRescale(M, LS, RS, err)
+      implicit none 
+! ARGUMENTS
+      type(Matrix), intent(inout)                     :: M
+      double precision, dimension(:), intent(inout)   :: LS
+      double precision, dimension(:), intent(inout)   :: RS
+      integer, intent(out)                            :: err
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: from
+      character(len=CST_BUFFLEN)                :: message
+      
+! VERIFICATION  
+      if(M%rowDim <1 .or. M%colDim < 1)then 
+         err = DIMENSION_ERR()
+         message = 'Matrice vide, l''ordre est certainement optimale'
+         call WriteErrMessage(err, from, message)
+         return
+      endif
+      
+! INITIALISATION
+      from    = 'ComputeRescale'
+      message = ''
+      
+! REMISE A L'ECHELLE
+! CONVERSION ET ACQUISITION DU GRAPHE D'ADJASCENCE DE LA MATRICE
+      select case(trim(M%storage))
+      case('DCCS')
+         call matConvert(M,'CCS',err)
+         if(err /= 0) then
+            err = INVALID_ARG_ERR()
+            call WriteErrMessage(err, from)
+            return
+         endif
+         
+         call CCS_ComputeRescale(M, LS, RS, err)
+         
+      case('CCS')
+         call CCS_ComputeRescale(M, LS, RS, err)
+         
+      case('DCRS')
+         call matConvert(M,'CRS',err)
+         if(err /= 0) then
+            err = INVALID_ARG_ERR()
+            call WriteErrMessage(err, from)
+            return
+         endif
+         
+         call CRS_ComputeRescale(M, LS, RS, err)
+         
+      case('CRS')
+         call CRS_ComputeRescale(M, LS, RS, err)
+         
+      case default
+         err = INVALID_ARG_ERR()
+         call WriteErrMessage(err, from)
+         return
+         
+      end select      
+      
+      err = OK()
+      return 
+      end subroutine ComputeRescale
+!======================================================================!
+!                                                                      !
+!======================================================================!    
+      subroutine CRS_ComputeRescale(M, LS, RS, err)
+      implicit none 
+! ARGUMENTS
+      type(Matrix), intent(inout)                     :: M
+      double precision, dimension(:), intent(inout)   :: LS
+      double precision, dimension(:), intent(inout)   :: RS
+      integer, intent(out)                            :: err
+      
+! VARIABLES
+      integer                                   :: i 
+      integer                                   :: j 
+      double precision                          :: dtmp
+      
+! REMISE A L'ECHELLE 0 A 1
+      LS = 1.0d0
+      RS = 1.0d0
+
+! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
+      do i = 1, M%rowDim        
+         do j = M%rowPtr(i), M%rowPtr(i+1) - 1
+            dtmp = DSQRT(ABS(M%val(j)))
+            if(dtmp > LS(i))           LS(i)           = dtmp
+            if(dtmp > RS(M%colInd(j))) RS(M%colInd(j)) = dtmp
+         enddo 
+      enddo
+      
+      err = OK()
+      return
+      end subroutine CRS_ComputeRescale      
+!======================================================================!
+!                                                                      !
+!======================================================================!    
+      subroutine CCS_ComputeRescale(M, LS, RS, err)
+      implicit none 
+! ARGUMENTS
+      type(Matrix), intent(inout)                     :: M
+      double precision, dimension(:), intent(inout)   :: LS
+      double precision, dimension(:), intent(inout)   :: RS
+      integer, intent(out)                            :: err
+      
+! VARIABLES
+      integer                                   :: i 
+      integer                                   :: j 
+      double precision                          :: dtmp
+      
+! REMISE A L'ECHELLE 0 A 1
+      LS = 1.0d0
+      RS = 1.0d0
+
+! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
+      do i = 1, M%colDim        
+         do j = M%colPtr(i), M%colPtr(i+1) - 1
+            dtmp = dsqrt(abs(M%val(j)))
+            if(dtmp > RS(i))           RS(i)           = dtmp
+            if(dtmp > LS(M%rowInd(j))) LS(M%rowInd(j)) = dtmp
+         enddo 
+      enddo
+      
+      err = OK()
+      return
+      end subroutine CCS_ComputeRescale        
+!======================================================================!
+!                                                                      !
+!======================================================================!
       subroutine Rescale(M, LS, RS, err)
       implicit none 
 ! ARGUMENTS
@@ -2596,20 +2726,6 @@
 ! VARIABLES
       integer                                   :: i 
       integer                                   :: j 
-      double precision                          :: dtmp
-      
-! REMISE A L'ECHELLE 0 A 1
-      LS = 1.0d0
-      RS = 1.0d0
-
-! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
-      do i = 1, M%rowDim        
-         do j = M%rowPtr(i), M%rowPtr(i+1) - 1
-            dtmp = DSQRT(ABS(M%val(j)))
-            if(dtmp > LS(i))           LS(i)           = dtmp
-            if(dtmp > RS(M%colInd(j))) RS(M%colInd(j)) = dtmp
-         enddo 
-      enddo
 
 ! REMISE A L'ECHELLE
       do i = 1, M%rowDim
@@ -2637,20 +2753,6 @@
 ! VARIABLES
       integer                                   :: i 
       integer                                   :: j 
-      double precision                          :: dtmp
-      
-! REMISE A L'ECHELLE 0 A 1
-      LS = 1.0d0
-      RS = 1.0d0
-
-! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
-      do i = 1, M%colDim        
-         do j = M%colPtr(i), M%colPtr(i+1) - 1
-            dtmp = dsqrt(abs(M%val(j)))
-            if(dtmp > RS(i))           RS(i)           = dtmp
-            if(dtmp > LS(M%rowInd(j))) LS(M%rowInd(j)) = dtmp
-         enddo 
-      enddo
 
 ! REMISE A L'ECHELLE
       do i = 1, M%colDim
@@ -2663,7 +2765,127 @@
       
       err = OK()
       return
-      end subroutine CCS_Rescale  
+      end subroutine CCS_Rescale       
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine Unrescale(M, LS, RS, err)
+      implicit none 
+! ARGUMENTS
+      type(Matrix), intent(inout)                     :: M
+      double precision, dimension(:), intent(inout)   :: LS
+      double precision, dimension(:), intent(inout)   :: RS
+      integer, intent(out)                            :: err
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: from
+      character(len=CST_BUFFLEN)                :: message
+      
+! VERIFICATION  
+      if(M%rowDim <1 .or. M%colDim < 1)then 
+         err = DIMENSION_ERR()
+         message = 'Matrice vide, l''ordre est certainement optimale'
+         call WriteErrMessage(err, from, message)
+         return
+      endif
+      
+! INITIALISATION
+      from    = 'Unrescale'
+      message = ''
+      
+! REMISE A L'ECHELLE
+! CONVERSION ET ACQUISITION DU GRAPHE D'ADJASCENCE DE LA MATRICE
+      select case(trim(M%storage))
+      case('DCCS')
+         call matConvert(M,'CCS',err)
+         if(err /= 0) then
+            err = INVALID_ARG_ERR()
+            call WriteErrMessage(err, from)
+            return
+         endif
+         
+         call CCS_Unrescale(M, LS, RS, err)
+         
+      case('CCS')
+         call CCS_Unrescale(M, LS, RS, err)
+         
+      case('DCRS')
+         call matConvert(M,'CRS',err)
+         if(err /= 0) then
+            err = INVALID_ARG_ERR()
+            call WriteErrMessage(err, from)
+            return
+         endif
+         
+         call CRS_Unrescale(M, LS, RS, err)
+         
+      case('CRS')
+         call CRS_Unrescale(M, LS, RS, err)
+         
+      case default
+         err = INVALID_ARG_ERR()
+         call WriteErrMessage(err, from)
+         return
+         
+      end select      
+      
+      err = OK()
+      return 
+      end subroutine Unrescale      
+!======================================================================!
+!                                                                      !
+!======================================================================!    
+      subroutine CRS_Unrescale(M, LS, RS, err)
+      implicit none 
+! ARGUMENTS
+      type(Matrix), intent(inout)                     :: M
+      double precision, dimension(:), intent(inout)   :: LS
+      double precision, dimension(:), intent(inout)   :: RS
+      integer, intent(out)                            :: err
+      
+! VARIABLES
+      integer                                   :: i 
+      integer                                   :: j 
+      
+! REMISE A L'ETAT INITIAL
+      do i = 1, M%rowDim
+         do j = M%rowPtr(i), M%rowPtr(i+1) - 1
+            M%val(j) = M%val(j)*(LS(i)*RS(M%colInd(j)))
+!             if(ABS(M%val(j)) < epsilon(1.0d0)) M%val(j) = 0.0d0
+!             if(M%val(j)==0.0d0 .and. i==M%colInd(j)) M%val(j) = 1.0d-13
+         enddo 
+      enddo
+      
+      err = OK()
+      return
+      end subroutine CRS_Unrescale      
+!======================================================================!
+!                                                                      !
+!======================================================================!    
+      subroutine CCS_Unrescale(M, LS, RS, err)
+      implicit none 
+! ARGUMENTS
+      type(Matrix), intent(inout)                     :: M
+      double precision, dimension(:), intent(inout)   :: LS
+      double precision, dimension(:), intent(inout)   :: RS
+      integer, intent(out)                            :: err
+      
+! VARIABLES
+      integer                                   :: i 
+      integer                                   :: j 
+
+! REMISE A L'ETAT INITIAL
+      do i = 1, M%colDim
+         do j = M%colPtr(i), M%colPtr(i+1) - 1
+            M%val(j) = M%val(j)*(RS(i)*LS(M%rowInd(j)))
+!             if(ABS(M%val(j)) < epsilon(1.0d0)) M%val(j) = 0.0d0
+!             if(M%val(j)==0.0d0 .and. i==M%rowInd(j)) M%val(j) = 1.0d-13
+         enddo 
+      enddo
+      
+      err = OK()
+      return
+      end subroutine CCS_Unrescale             
 !======================================================================!
 !                                                                      !
 !======================================================================!

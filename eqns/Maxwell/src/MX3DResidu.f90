@@ -453,7 +453,7 @@
          endif
 
 ! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
-         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)*H(n)
+!          elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)*H(n)
       enddo 
       
       err = OK()

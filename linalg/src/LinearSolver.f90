@@ -136,6 +136,7 @@
          endif
          
 ! REMISE A L'ECHELLE
+         call ComputeRescale(A, LS, RS, err)
          call Rescale(A, LS, RS, err)
          call DXDIVY(ARowDim,b,LS)
          
@@ -151,6 +152,7 @@
          
 ! REMISE A L'ECHELLE
          call DXDIVY(ARowDim,x,RS)   
+         call Unrescale(A, LS, RS, err)
    
 ! DESALLOCATION
          deallocate(LS)
@@ -185,6 +187,7 @@
          endif        
          
 ! REMISE A L'ECHELLE
+         call ComputeRescale(A, LS, RS, err)
          call Rescale(A, LS, RS, err)
          call DXDIVY(AColDim,b,LS)    
 
@@ -209,6 +212,7 @@
          
 ! REMISE A L'ECHELLE
          call DXDIVY(AColDim,x,RS)  
+         call Unrescale(A, LS, RS, err)
          
 ! DESALLOCATION
          deallocate(LS)
@@ -564,7 +568,8 @@
          return
       endif
          
-! REMISE A L'ECHELLE
+! ! REMISE A L'ECHELLE
+      call ComputeRescale(A, LS, RS, err)
       call Rescale(A, LS, RS, err)
       call DXDIVY(ARowDim,b,LS)
 
@@ -587,7 +592,7 @@
 !          x(i) = 1.0d-6 - 2.0d-6*x(i)
 !       enddo
       call DZEROS(ARowDim, x)
-      call CG_NR(ARowDim, AVal, ARow, ACol, x, b, 25, err)
+!       call CG_NR(ARowDim, AVal, ARow, ACol, x, b, 25, err)
 
 ! RESOLUTION
       call IterMethSolve
@@ -610,6 +615,7 @@
       
 ! REMISE A L'ECHELLE
       call DXDIVY(ARowDim,x,RS)
+      call Unrescale(A, LS, RS, err)
       
 ! DESALLOCATION
       deallocate(LS)
