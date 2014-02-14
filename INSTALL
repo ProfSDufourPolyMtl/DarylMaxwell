@@ -1,38 +1,37 @@
-
 INSTRUCTIONS POUR L'INSTALLATION DE DARYLMAXWELL
 ================================================
 
-DarylMaxwell ne peut être installé que dans un environnement UNIX (Linux et
-MacOS).  Les compilateurs gcc et gfortran sont nécessaires.  Optionnellement,
-les compilateurs icc et ifort d'Intel peuvent être utilisés.  Nous vous
-suggérons de n'utiliser qu'une seule famille de compilateurs pour toutes les
-composantes à compiler.
+DarylMaxwell ne peut ï¿½tre installï¿½ que dans un environnement UNIX (Linux et
+MacOS).  Les compilateurs gcc et gfortran sont nï¿½cessaires.  Optionnellement,
+les compilateurs icc et ifort d'Intel peuvent ï¿½tre utilisï¿½s.  Nous vous
+suggï¿½rons de n'utiliser qu'une seule famille de compilateurs pour toutes les
+composantes ï¿½ compiler.
 
-Toute distribution Linux devrait fournir tous les outils nécessaires à 
+Toute distribution Linux devrait fournir tous les outils nï¿½cessaires ï¿½ï¿½
 l'installation de DarylMaxwell.  Pour ce qui est de l'environnement MacOS, XCode
-doit être installé, ainsi que les "Command Line Tools", respectivement
+doit ï¿½tre installï¿½, ainsi que les "Command Line Tools", respectivement
 disponibles sur le "Mac App Store" et sur developer.apple.com.  Il faut noter
-que le compilateur gcc sous MacOS est modifié par Apple et est la cause de
-problèmes.  Nous suggérons de télécharger les compilateurs gcc et gfortran
+que le compilateur gcc sous MacOS est modifiï¿½ par Apple et est la cause de
+problï¿½mes.  Nous suggï¿½rons de tï¿½lï¿½charger les compilateurs gcc et gfortran
 offerts sur le site hpc.sourceforge.net.  Ces compilateurs seront
-installés sous /usr/local/  Assurez-vous que /usr/local/bin/gcc soit bien appelé
-plutôt que /usr/bin/gcc
+installï¿½s sous /usr/local/  Assurez-vous que /usr/local/bin/gcc soit bien appelï¿½
+plutï¿½t que /usr/bin/gcc
 
 INSTALLATION DE URWID (http://urwid.org/)
 ---------------------
 
-Urwid est une librairie Python nécessaire à l'exécution de l'interface pour le
-terminal qui facilite l'entrée des divers paramètres pour la simulation de
-problèmes sous DarylMaxwell.  Python est déjà préinstallé sous Linux et MacOS.
+Urwid est une librairie Python nï¿½cessaire ï¿½ l'exï¿½cution de l'interface pour le
+terminal qui facilite l'entrï¿½e des divers paramï¿½tres pour la simulation de
+problï¿½mes sous DarylMaxwell.  Python est dï¿½jï¿½ prï¿½installï¿½ sous Linux et MacOS.
 
-Il s'agit de télécharger le fichier urwid-X.X.X.tar.gz et de suivre les
-instructions disponibles à la rubrique « Installation instructions » sur
+Il s'agit de tï¿½lï¿½charger le fichier urwid-X.X.X.tar.gz et de suivre les
+instructions disponibles ï¿½ la rubrique ï¿½ Installation instructions ï¿½ sur
 http://urwid.org/
 
 INSTALLATION DES LIBRAIRIES
 ---------------------------
 
-La compilation de DarylMaxwell nécessite l'installation des librairies
+La compilation de DarylMaxwell nï¿½cessite l'installation des librairies
 suivantes:
 
 http://www.cs.umd.edu/~mount/ANN/
@@ -41,24 +40,24 @@ http://www.netlib.org/lapack/
 http://glaros.dtc.umn.edu/gkhome/metis/metis/download/
 http://www.cise.ufl.edu/research/sparse/SuiteSparse/
 
-Si elles ne sont pas déjà disponibles sur votre système, il est suggéré de les
+Si elles ne sont pas dï¿½jï¿½ disponibles sur votre systï¿½me, il est suggï¿½rï¿½ de les
 installer dans le dossier /DarylMaxwell/dep/  Les commentaires qui suivent
-vous aideront à installer ces librairies.  Vous êtes responsables de modifier
+vous aideront ï¿½ installer ces librairies.  Vous ï¿½tes responsables de modifier
 correctement les Makefile si vous utilisez icc et ifort.
 
 1) INSTALLATION DE ANN (http://www.cs.umd.edu/~mount/ANN/)
 
-La librairie ANN doit être installée dans /DarylMaxwell/dep/ et les
-manipulations suivantes doivent être effectuées:
+La librairie ANN doit ï¿½tre installï¿½e dans /DarylMaxwell/dep/ et les
+manipulations suivantes doivent ï¿½tre effectuï¿½es:
 
 i)   Copier le fichier /DarylMaxwell/dep/ANNAddons/ANNWrapper.cpp dans le
      dossier /DarylMaxwell/dep/ann_X.X.X/src/
 ii)  Copier le fichier /DarylMaxwell/dep/ANNAddons/ANNWrapper.h dans le dossier
      /DarylMaxwell/dep/ann_X.X.X/include/ANN/
 iii) Modifier le Makefile du dossier /DarylMaxwell/dep/ann_X.X.X/src/ de la
-     façon suivante (exemple basé sur la vesion 1.1.2 de ANN):
+     faï¿½on suivante (exemple basï¿½ sur la vesion 1.1.2 de ANN):
      
-     -à la suite de:
+     -ï¿½ la suite de:
       SOURCES = ANN.cpp brute.cpp kd_tree.cpp kd_util.cpp kd_split.cpp\
                 kd_dump.cpp kd_search.cpp kd_pr_search.cpp kd_fix_rad_search.cpp\
                 bd_tree.cpp bd_search.cpp bd_pr_search.cpp bd_fix_rad_search.cpp\
@@ -67,7 +66,7 @@ iii) Modifier le Makefile du dossier /DarylMaxwell/dep/ann_X.X.X/src/ de la
     -copier: 
      SOURCES += ANNWrapper.cpp
 
-    -et à la suite de:
+    -et ï¿½ la suite de:
      ANN.o: ANN.cpp
 	   $(C++) -c -I$(INCDIR) $(CFLAGS) ANN.cpp
 
@@ -75,72 +74,72 @@ iii) Modifier le Makefile du dossier /DarylMaxwell/dep/ann_X.X.X/src/ de la
      ANNWrapper.o: ANNWrapper.cpp 
 	   $(C++) -c -I$(INCDIR) $(CFLAGS) ANNWrapper.cpp
 
-Avec gcc, il vous reste à faire "make linux-g++" sous LINUX ou "make macosx-g++"
+Avec gcc, il vous reste ï¿½ faire "make linux-g++" sous LINUX ou "make macosx-g++"
 sous MacOS dans /DarylMaxwell/dep/ann_X.X.X/
 
 2) INSTALLATION DE BLAS (http://www.netlib.org/blas/)
 
-Si BLAS n'est pas déjà disponible dans votre environnement informatique, vous
-devez vous en compiler une copie.  Puisque nous ne faisons pas de calculs à
+Si BLAS n'est pas dï¿½jï¿½ disponible dans votre environnement informatique, vous
+devez vous en compiler une copie.  Puisque nous ne faisons pas de calculs ï¿½
 l'aide de variables complexes, il s'agit de faire "make single double" dans
 /DarylMaxwell/dep/BLAS/
 
 3) INSTALLATION DE LAPACK (http://www.netlib.org/lapack/)
 
-Si LAPACK n'est pas déjà disponible dans votre environnement informatique, vous
-devez vous en compiler une copie.  On lance la compilation avec la commande
-"make lib" dans /DarylMaxwell/dep/lapack-X.X.X/
+Si LAPACK n'est pas dï¿½jï¿½ disponible dans votre environnement informatique, vous
+devez vous en compiler une copie.  Pour lancer la compilation faire
+"cp make.inc.example make.inc" puis "make lib" dans /DarylMaxwell/dep/lapack-X.X.X/
 
 4) INSTALLATION DE METIS (http://glaros.dtc.umn.edu/gkhome/fsroot/sw/metis/OLD)
 
-La librairie SuiteSparse (étape 5) n'est pas compatible avec la version 5 de
-METIS.  Il faut donc télécharger la version 4 (metis-4.0.3.tar.gz).  Sur MacOS,
+La librairie SuiteSparse (ï¿½tape 5) n'est pas compatible avec la version 5 de
+METIS.  Il faut donc tï¿½lï¿½charger la version 4 (metis-4.0.3.tar.gz).  Sur MacOS,
 il ne faut pas oublier de changer "cc" pour "gcc" dans "Makefile.in".  Il
 s'agit ensuite de faire "make" dans /DarylMaxwell/dep/metis-4.0.3/
 
 5) INSTALLATION de SuiteSparse (http://www.cise.ufl.edu/research/sparse/SuiteSparse/)
 
-Faire d'abord un lien dans /DarylMaxwell/dep/SuiteSparse vers le répertoire de
-METIS de la façon suivante: "ln -s ../metis-4.0.3 metis-4.0".  Sous MacOS, dans
-le répertoire /DarylMaxwell/dep/SuiteSparse/SuiteSparse_config/ copier le
+Faire d'abord un lien dans /DarylMaxwell/dep/SuiteSparse vers le rï¿½pertoire de
+METIS de la faï¿½on suivante: "ln -s ../metis-4.0.3 metis-4.0".  Sous MacOS, dans
+le rï¿½pertoire /DarylMaxwell/dep/SuiteSparse/SuiteSparse_config/ copier le
 fichier "SuiteSparse_config_Mac.mk" sous le nom "SuiteSparse_config.mk" et
-ajouter à ce fichier la ligne "CC = gcc" après la ligne 315.  Finalement, faire
+ajouter ï¿½ ce fichier la ligne "CC = gcc" aprï¿½s la ligne 315.  Finalement, faire
 "make library" dans /DarylMaxwell/dep/SuiteSparse/
 
 6) INSTALLATON OPTIONNELLE: Pardiso (http://www.pardiso-project.org/)
 
-Si vous avez accès aux compilateurs d'Intel, vous avez accès à la librairie MKL
-qui contient une vieille version du solveur Pardiso.  Nous suggérons plutôt de
-télécharger la dernière version de Pardiso même si sa license d'utilisation est
+Si vous avez accï¿½s aux compilateurs d'Intel, vous avez accï¿½s ï¿½ la librairie MKL
+qui contient une vieille version du solveur Pardiso.  Nous suggï¿½rons plutï¿½t de
+tï¿½lï¿½charger la derniï¿½re version de Pardiso mï¿½me si sa license d'utilisation est
 plus restrictive.
 
-Une fois inscrit, télécharger la version correspondante à votre environnement.
-Nous suggérons de la copier dans /usr/local/lib/ pour qu'elle soit visible dans
-votre environnement.  Vous devez finalement créer le fichier "pardiso.lic" dans
-votre $HOME et y copier la licence reçue par courriel après votre inscription.
+Une fois inscrit, tï¿½lï¿½charger la version correspondante ï¿½ votre environnement.
+Nous suggï¿½rons de la copier dans /usr/local/lib/ pour qu'elle soit visible dans
+votre environnement.  Vous devez finalement crï¿½er le fichier "pardiso.lic" dans
+votre $HOME et y copier la licence reï¿½ue par courriel aprï¿½s votre inscription.
 
 INSTALLATION DU NOYAU DE CALCUL DE DARYLMAXWELL
 -----------------------------------------------
 
-Deux fichiers de configuration doivent être modifiés avant de compiler le noyau
+Deux fichiers de configuration doivent ï¿½tre modifiï¿½s avant de compiler le noyau
 de calcul:
 
 1) /DarylMaxwell/rules.mk
 
-Les seules options qui peuvent être activées dans le cadre de l'utilisation de
+Les seules options qui peuvent ï¿½tre activï¿½es dans le cadre de l'utilisation de
 DarylMaxwell sont:
 
 PARDISO_MKL = 1 ou 0 si on veut utiliser ou non la version MKL de Pardiso;
-PARDISO_PRJ = 1 ou 0 si on veut utiliser ou non la version récente de Pardiso;
+PARDISO_PRJ = 1 ou 0 si on veut utiliser ou non la version rï¿½cente de Pardiso;
 
-Les autres options ne peuvent pas être modifiées.
+Les autres options ne peuvent pas ï¿½tre modifiï¿½es.
 
 2) /DarylMaxwell/make.inc
 
-Ce fichier permet de choisir le jeu de compilateurs à utiliser et d'identifier
-l'emplacement de toutes les librairies nécessaires à l'édition des liens de
+Ce fichier permet de choisir le jeu de compilateurs ï¿½ utiliser et d'identifier
+l'emplacement de toutes les librairies nï¿½cessaires ï¿½ l'ï¿½dition des liens de
 DarylMaxwell.
 
 Finalement, faire "make" dans /DarylMaxwell/
 
-L'utilisation de base de DarylMaxwell est décrite dans le fichier README.
+L'utilisation de base de DarylMaxwell est dï¿½crite dans le fichier README.
