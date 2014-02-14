@@ -99,8 +99,8 @@
       integer                                   :: nbElement    = 0
       integer, dimension(:,:), pointer          :: connect      =>NULL()
       logical, dimension(:), pointer            :: elChecked    =>NULL()
-      integer, dimension(:), pointer            :: Material     =>NULL()     
-      integer                                   :: NbMaterial   = 0 
+      integer, dimension(:), pointer            :: ElTag     =>NULL()     
+      integer                                   :: NbElTag   = 0 
 
 ! LES ELEMENTS DE SURFACES
       integer                                   :: nbSurfEL     = 0
@@ -565,9 +565,9 @@
          nullify(MD%elChecked)
       endif
       
-      if(associated(MD%Material)) then 
-         deallocate(MD%Material)
-         nullify(MD%Material)
+      if(associated(MD%ElTag)) then 
+         deallocate(MD%ElTag)
+         nullify(MD%ElTag)
       endif
  
       if(associated(MD%coord)) then 
@@ -1076,7 +1076,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      integer function getMeshMaterial(MD, e, err)
+      integer function getMeshElTag(MD, e, err)
       implicit none 
 ! ARGUMENT(S)
       type(MeshData), intent(in)                      :: MD
@@ -1086,22 +1086,22 @@
 ! VERIFICATION
       if(.not. MD%INITIALIZED .or. e <1 .or. e > MD%nbElement)then
          
-         getMeshMaterial = 0
+         getMeshElTag = 0
          err = FAILURE()
-         call WriteErrMessage(err,'getMeshMaterial')
+         call WriteErrMessage(err,'getMeshElTag')
          return
       endif
 
 ! PASSAGE DE LA TABLE DES ID DE MATERIAUX PAR ELEMENT
-      getMeshMaterial = MD%Material(e)
+      getMeshElTag = MD%ElTag(e)
 
       err = OK()
       return
-      end function getMeshMaterial     
+      end function getMeshElTag     
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      integer function getMeshNbMaterial(MD, err)
+      integer function getMeshNbElTag(MD, err)
       implicit none 
 ! ARGUMENT(S)
       type(MeshData), intent(in)                      :: MD
@@ -1110,18 +1110,18 @@
 ! VERIFICATION
       if(.not. MD%INITIALIZED)then
          
-         getMeshNbMaterial = 0
+         getMeshNbElTag = 0
          err = FAILURE()
-         call WriteErrMessage(err,'getMeshNbMaterial')
+         call WriteErrMessage(err,'getMeshNbElTag')
          return
       endif
 
 ! PASSAGE DE LA TABLE DES ID DE MATERIAUX PAR ELEMENT
-      getMeshNbMaterial = MD%NbMaterial
+      getMeshNbElTag = MD%NbElTag
 
       err = OK()
       return
-      end function getMeshNbMaterial          
+      end function getMeshNbElTag          
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -1987,7 +1987,7 @@
       allocate(MD%connect(nbElNode+nbElVect+nbElDNode, MD%nbElement),
      &               stat = err)
       if(err == 0) allocate(MD%elChecked(MD%nbElement), stat = err)
-      if(err==0) allocate(MD%Material(MD%nbElement), stat = err)
+      if(err==0) allocate(MD%ElTag(MD%nbElement), stat = err)
       if(err /= 0) then 
          err = MEMORY_ERR()
          call WriteErrMessage(err, 'ReadConnect')
@@ -1996,8 +1996,8 @@
 
 ! ACQUISITION DE LA CONECTIVITE DES Element
       do i=1, MD%nbElement
-         read(IOS_MESH,*) MD%connect(1:nbElVert,i), MD%Material(i)
-         if(MD%NbMaterial < MD%Material(i)) MD%NbMaterial=MD%Material(i)
+         read(IOS_MESH,*) MD%connect(1:nbElVert,i), MD%ElTag(i)
+         if(MD%NbElTag < MD%ElTag(i)) MD%NbElTag=MD%ElTag(i)
       enddo
 
       err = OK()
@@ -3953,8 +3953,8 @@
 
 ! INITIALISATION
       call IZEROS(MD%nbNode, MD%nbNodeTag)
-      call IZEROS(VMD%nbEdge, VMD%nbEdgeTag)
-      call IZEROS(VMD%nbFace, VMD%nbFaceTag)
+      call IZEROS(MD%nbEdge, MD%nbEdgeTag)
+      call IZEROS(MD%nbFace, MD%nbFaceTag)
 
 ! RECUPERATION D'INFORMATION SUR L'ELEMENT DE REFERENCE
       elNbEdgeNode = getElVarNbEdgeNode(MD%ED, '', err)

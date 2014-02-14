@@ -530,7 +530,7 @@
          return
       endif
      
-      i = getMeshNbMaterial(NLS%MD,err)      
+      i = getMeshNbElTag(NLS%MD,err)      
       call MXPhysicsInitialize(NLS%MXPD, i, err)
       if(err /= 0) stop          
 

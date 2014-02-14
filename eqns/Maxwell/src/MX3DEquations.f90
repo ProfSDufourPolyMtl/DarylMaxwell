@@ -200,7 +200,7 @@
       character(len=16)                         :: HPsiType
       character(len=16)                         :: HPhiType
       character(len=16)                         :: LPhiType  
-      integer                                   :: material
+      integer                                   :: ElTag
       integer                                   :: nbElement
       logical, dimension(:), pointer            :: tocheck     => NULL()
       
@@ -270,7 +270,7 @@
 
 ! INITIALISATION DES MATERIAUX
          nbElement = getMeshNbElement(MD,err)
-         i = getMeshNbMaterial(MD,err)
+         i = getMeshNbElTag(MD,err)
          allocate(tocheck(i), stat=err)
          if(err/=0)then
             err = MEMORY_ERR()
@@ -281,20 +281,20 @@
          tocheck = .true.
          
          do i = 1, nbElement
-            material   = getMeshMaterial(MD,i,err)
-            if(tocheck(material))then
-               tocheck(material) = .false.
+            ElTag   = getMeshElTag(MD,i,err)
+            if(tocheck(ElTag))then
+               tocheck(ElTag) = .false.
 ! LA PERMEABILITE
-               call PhysicalQuantity('MU',material,PQType,PQParam)
-               call MXPhysicsSet(PD,'MU',material,PQType,PQParam,err)
+               call PhysicalQuantity('MU',ElTag,PQType,PQParam)
+               call MXPhysicsSet(PD,'MU',ElTag,PQType,PQParam,err)
                
 ! LA RESISTIVITE
-               call PhysicalQuantity('RHO',material,PQType,PQParam)
-               call MXPhysicsSet(PD,'RHO',material,PQType,PQParam,err)
+               call PhysicalQuantity('RHO',ElTag,PQType,PQParam)
+               call MXPhysicsSet(PD,'RHO',ElTag,PQType,PQParam,err)
                
 ! LA PERMITIVITE
-               call PhysicalQuantity('EPS',material,PQType,PQParam)
-               call MXPhysicsSet(PD,'EPS',material,PQType,PQParam,err)                              
+               call PhysicalQuantity('EPS',ElTag,PQType,PQParam)
+               call MXPhysicsSet(PD,'EPS',ElTag,PQType,PQParam,err)                              
             endif
          enddo 
          
@@ -762,7 +762,7 @@
       integer                                   :: j 
       integer                                   :: n
       integer                                   :: k
-      integer                                   :: material
+      integer                                   :: ElTag
       integer                                   :: idum
       integer                                   :: LBND, UBND
       integer                                   :: HNBELDOF
@@ -861,39 +861,39 @@
 !----------------------------------------------------------------------!
 !                       PRORIETES PHYSIQUES 
 
-      material = getMeshMaterial(MXE%MD,e,err)
+      ElTag = getMeshElTag(MXE%MD,e,err)
 
       call MXPermeability
      &     (
-     &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
+     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
      &     )
       
 !       call MXGradPermeability
 !      &     (
-!      &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
+!      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
 !      &     )
      
       call MXResistivity
      &     (
-     &     MXE%PD, material, MXE%nbQuad3D, MXE%CurlHk, MXE%rhok, err
+     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%CurlHk, MXE%rhok, err
      &     )
 
       if(diff)then
          call MXDPermeability
      &   (
-     &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
+     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
      &   MXE%dmuk, MXE%dU, err
      &   )
      
 !          call MXDGradPermeability
 !      &   (
-!      &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
+!      &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
 !      &   MXE%dGradmuk, MXE%dU, err
 !      &   )
      
          call MXDResistivity
      &   (
-     &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
+     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
      &   MXE%CurlHk, MXE%drhok, MXE%dU, err
      &   )
       endif
@@ -1247,7 +1247,7 @@ CONTRAITES DE COURRANTS
       double precision, dimension(4,4)          :: PsiVert
       double precision, dimension(4)            :: Coeff
       double precision                          :: a,b,c
-      integer                                   :: material
+      integer                                   :: ElTag
  
 ! ALLOCATION
       call newNI(P1DNI,MXE%Quad3D,MXE%nbQuad3D,'P1DISC',err)
@@ -1353,7 +1353,7 @@ CONTRAITES DE COURRANTS
             call BkMat(MXE%elVert, MXE%Bk, jac, err)
             
 ! RECUPERATION DU MATERIAUX
-            material = getMeshMaterial(MXE%MD, e, err)
+            ElTag = getMeshElTag(MXE%MD, e, err)
             
 !----------------------------------------------------------------------!
 !                       LE CHAMP MAGNETIQUE (VECTORIEL)
@@ -1453,7 +1453,7 @@ CONTRAITES DE COURRANTS
             
                call MXPermeability
      &         (
-     &         MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
+     &         MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
      &         )
 ! COMPOSANTE 1            
 ! INTEGRATION
