@@ -678,7 +678,7 @@
          rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
          rho       = E0*rho/abs(Jc)         
          if(rho < rhoMin) rho = rhoMin
-         if(rho > rhoMax) call DOE(1)
+!          if(rho > rhoMax) call DOE(1)
          if(rho > rhoMax) rho = rhoMax
               
          rhok(1,1,k) = rho
