@@ -112,6 +112,10 @@
       integer                                   :: MaxNbError  = 10
       
       logical                                   :: WithRestart = .true.
+      
+! APPROXIMATION DE LA DERIVEE
+      logical                                   :: diffApp     = .false.
+      integer                                   :: diffAppStep = 3
            
 
 ! GESTION D'INITIALISATION
@@ -350,15 +354,15 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine TimeSchemeUpdate(TSD, G, t, restart, PredictAgain, err)
+      subroutine TimeSchemeUpdate(TSD, G, t, restart, NewtonFailure,err)
       implicit none 
 ! ARGUMENT(S)
-      type(TimeSchemeData), intent(inout)                :: TSD
-      double precision, dimension(:), intent(in)         :: G
-      double precision, intent(in)                       :: t
-      logical, intent(out)                               :: restart
-      logical, intent(in)                                :: PredictAgain
-      integer, intent(out)                               :: err
+      type(TimeSchemeData), intent(inout)             :: TSD
+      double precision, dimension(:), intent(in)      :: G
+      double precision, intent(in)                    :: t
+      logical, intent(out)                            :: restart
+      logical, intent(in)                             :: NewtonFailure
+      integer, intent(out)                            :: err
       
 ! VARIABLES
       integer                                   :: i
@@ -375,9 +379,9 @@
       select case(trim(TSD%scheme))
       case('BDF')
          if(TSD%adapt)then
-            if(PredictAgain)then 
+            if(NewtonFailure)then 
                TSD%nbFixedStep = 0
-               call TSDAdapt(TSD, t, restart, PredictAgain, err)
+               call TSDAdapt(TSD, t, restart, NewtonFailure, err)
                
             else
                
@@ -388,7 +392,7 @@
                         
                call TSDErrorEstimate(TSD, G, t, err)
                
-               call TSDAdapt(TSD, t, restart, PredictAgain, err)
+               call TSDAdapt(TSD, t, restart, NewtonFailure, err)
             
                if(.not. restart) call TSDDivDiffAdd(TSD, G, t, err)
             endif
@@ -488,6 +492,17 @@
       call DCOPY(TSD%nbEqns, TSD%phi(1)%DP, 1, TSD%y0, 1)
       call DZEROS(TSD%nbEqns,TSD%yp0)
       dt = 1.0d0
+      
+! BOUCLE DE CONSTRUCTION DE L'APPROXIMATION DE LA DERIVEE
+      TSD%diffApp = .false.
+      do i = 1, TSD%diffAppStep
+         TSD%diffApp = TSD%diffApp .or.  (TSD%t(i) < 0.0d0)
+      enddo
+      
+      if(TSD%diffApp) then
+         err = OK()
+         return
+      endif
 
       if(TSD%adapt)then
          do i = 1, TSD%Order
@@ -650,19 +665,23 @@
          TSD%terror(i+1) = factorial(i)*TSD%dt**(1.0d0*i)*TSD%error(i+1)
          TSD%error(i+1)  = TSD%terror(i+1)/(i+1)
       enddo
+      
+!       call DCOPY(TSD%nbEqns,G,1,TSD%tmp(1)%DP,1)
+!       call DAXPY(TSD%nbEqns,-1.0d0,TSD%y0,1,TSD%tmp(1)%DP,1)
+!       TSD%errNrm = WRMSNRM(TSD%nbEqns,TSD%tmp(1)%DP,TSD%Weight)
 
       return
       end subroutine TSDErrorEstimate     
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine TSDAdapt(TSD, t, restart, PredictAgain, err)
+      subroutine TSDAdapt(TSD, t, restart, NewtonFailure, err)
       implicit none 
 ! ARGUMENTS
       type(TimeSchemeData), intent(inout)    :: TSD
       double precision, intent(in)           :: t 
       logical, intent(out)                   :: restart
-      logical, intent(in)                    :: PredictAgain
+      logical, intent(in)                    :: NewtonFailure
       integer, intent(out)                   :: err 
       
 ! VARIABLES
@@ -675,7 +694,7 @@
       double precision                       :: alphak
       double precision                       :: errNew
       integer                                :: action
-      double precision                       :: delta     
+      double precision                       :: delta        
            
 ! ! CORPS DE LA FONCTION 
 ! CHOIX DE L'ORDRE
@@ -708,7 +727,33 @@
             if(TSD%terror(k+1)< 0.5d0*TSD%terror(k+2))
      &      TSD%OrderNew = k-1
          endif
-      endif    
+      endif   
+      
+  ! BYPASS
+      TSD%diffApp = .false.
+      do i = 1, TSD%diffAppStep
+         TSD%diffApp = TSD%diffApp .or.  (TSD%t(i) < 0.0d0)
+      enddo 
+      
+      if(TSD%diffApp)then 
+         TSD%nbIntStep = TSD%nbIntStep + 1         
+         TSD%dtNew     = TSD%dt         
+         if(delta <= TSD%dtNew)then 
+            TSD%dt = delta            
+         else
+            TSD%dt = TSD%dtNew
+         endif
+         TSD%Order = 1
+         
+         WRITE(*,*) 
+         WRITE(*,'(a)') "Adaptation du pas de temps et de l'ordre"
+         WRITE(*,'(a,e13.6)') "ck||Y-Y0|| = ", TSD%ck*TSD%errNrm 
+         WRITE(*,'(a,e13.6)') "dt         = ", TSD%dt
+!          WRITE(*,'(a,e13.6)') "ck         = ", TSD%ck
+         WRITE(*,'(a,i0)')    "ordre      =  ", TSD%order
+         err = OK()
+         return
+      endif   
       
       
       if(TSD%Order == 1 .and. TSD%nbIntStep < MAXORDER .and. 
@@ -726,15 +771,35 @@
          WRITE(*,'(a)') "Adaptation du pas de temps et de l'ordre"
          WRITE(*,'(a,e13.6)') "ck||Y-Y0|| = ", TSD%ck*TSD%errNrm 
          WRITE(*,'(a,e13.6)') "dt         = ", TSD%dt
+!          WRITE(*,'(a,e13.6)') "ck         = ", TSD%ck
          WRITE(*,'(a,i0)')    "ordre      =  ", TSD%order
+         
          err = OK()
          return
       endif
       
 ! ANALYSE D'ERREUR ET DECISION SUR LE PAS DE TEMPS ET L'ORDRE
-      if(TSD%ck*TSD%errNrm > 1.0d0 .or. PredictAgain)then 
+      if(TSD%ck*TSD%errNrm > 1.0d0 .and. .not. NewtonFailure)then
          TSD%phase   = 1
          TSD%nbError = TSD%nbError + 1
+         
+         errNew = TSD%error(k+1)
+         if(k == TSD%OrderNew) errNew = TSD%error(k+2)
+         
+         TSD%Order   = TSD%OrderNew
+         TSD%dtRatio =(2.0d0*errNew + 1.0d-4)**(-1.0d0/(TSD%Order+1))
+         TSD%dtRatio = MAX(0.25d0,MIN(0.9d0,0.9d0*TSD%dtRatio))
+         TSD%dtNew  = TSD%dtRatio*TSD%dt
+         
+         if(delta <= TSD%dtNew)then 
+            TSD%dt = delta            
+         else
+            TSD%dt = TSD%dtNew
+         endif
+         
+      elseif(TSD%ck*TSD%errNrm > 1.0d0 .or. NewtonFailure)then 
+         TSD%phase   = 1
+         TSD%nbError = TSD%nbError + 1         
          restart     = .true.
          restart     = restart .and. TSD%WithRestart
          
@@ -862,6 +927,7 @@
       WRITE(*,'(a)') "Adaptation du pas de temps et de l'ordre"
       WRITE(*,'(a,e13.6)') "ck||Y-Y0|| = ", TSD%ck*TSD%errNrm 
       WRITE(*,'(a,e13.6)') "dt         = ", TSD%dt
+!       WRITE(*,'(a,e13.6)') "ck         = ", TSD%ck
       WRITE(*,'(a,i0)')    "ordre      =  ", TSD%order
                   
       err = OK()

@@ -428,6 +428,8 @@
       double precision                          :: E0
       double precision                          :: Jc
       double precision                          :: r
+      double precision                          :: rhoMin
+      double precision                          :: rhoMax
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -461,11 +463,16 @@
          err = OK()
          
       case('POWERLAW')
-         E0 = PD%rho(material)%PQParam(1)
-         Jc = PD%rho(material)%PQParam(2)
-         r  = PD%rho(material)%PQParam(3)
+         E0     = PD%rho(material)%PQParam(1)
+         Jc     = PD%rho(material)%PQParam(2)
+         r      = PD%rho(material)%PQParam(3)
+         rhoMin = PD%rho(material)%PQParam(4)
+         rhoMax = PD%rho(material)%PQParam(5)
          
-         call PowerLawRho(PD, n, E0, Jc, r, CurlHk, rhok, err)
+         call PowerLawRho
+     &   (
+     &   PD, n, E0, Jc, r, rhoMin, rhoMax, CurlHk, rhok, err
+     &   )
 
       case default
          rhok(1:3,1:3,1:n) = 0.0d0
@@ -499,6 +506,8 @@
       double precision                          :: E0
       double precision                          :: Jc
       double precision                          :: r
+      double precision                          :: rhoMin
+      double precision                          :: rhoMax
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -520,11 +529,16 @@
          err = OK()
          
       case('POWERLAW')
-         E0 = PD%rho(material)%PQParam(1)
-         Jc = PD%rho(material)%PQParam(2)
-         r  = PD%rho(material)%PQParam(3)
+         E0     = PD%rho(material)%PQParam(1)
+         Jc     = PD%rho(material)%PQParam(2)
+         r      = PD%rho(material)%PQParam(3)
+         rhoMin = PD%rho(material)%PQParam(4)
+         rhoMax = PD%rho(material)%PQParam(5)
          
-         call DPowerLawRho(PD, n, E0, Jc, r, HVI, CurlHk, drhok, err)
+         call DPowerLawRho
+     &   (
+     &   PD, n, E0, Jc, r, rhoMin, rhoMax, HVI, CurlHk, drhok, err
+     &   )
 
       case default 
          drhok(1:m,1:3,1:3,1:n) = 0.0d0
@@ -635,7 +649,10 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine PowerLawRho(PD, n, E0, Jc, r, CurlHk, rhok, err)
+      subroutine PowerLawRho
+     &   (
+     &   PD, n, E0, Jc, r, rhoMIn, rhoMax, CurlHk, rhok, err
+     &   )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
@@ -643,6 +660,8 @@
       double precision, intent(in)                    :: E0
       double precision, intent(in)                    :: Jc
       double precision, intent(in)                    :: r
+      double precision, intent(in)                    :: rhoMin
+      double precision, intent(in)                    :: rhoMax
       double precision, dimension(:,:), intent(in)    :: CurlHk
       double precision, dimension(:,:,:), intent(out) :: rhok
       integer, intent(out)                            :: err
@@ -653,14 +672,14 @@
       double precision                          :: rho
       double precision                          :: CurlHNorm
 
-! INITIALISATION
-
 ! CALCUL DE LA VISCOSITE SELON LA LOI DE PUISSANCE
       do k = 1, n
          CurlHNorm = NORM2(CurlHk(1:3,k))
          rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
          rho       = E0*rho/abs(Jc)         
-         if(rho < epsilon(1.0d0)) rho = epsilon(1.0d0)
+         if(rho < rhoMin) rho = rhoMin
+         if(rho > rhoMax) call DOE(1)
+         if(rho > rhoMax) rho = rhoMax
               
          rhok(1,1,k) = rho
          rhok(2,1,k) = 0.0d0
@@ -674,6 +693,7 @@
          rhok(2,3,k) = 0.0d0
          rhok(3,3,k) = rho  
       enddo 
+      
 
       err = OK()
       return
@@ -681,7 +701,10 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine DPowerLawRho(PD, n, E0, Jc, r, HVI, CurlHk, drhok, err)
+      subroutine DPowerLawRho
+     &   (
+     &   PD, n, E0, Jc, r, rhoMIn, rhoMax, HVI, CurlHk, drhok, err
+     &   )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
@@ -689,6 +712,8 @@
       double precision, intent(in)                       :: E0
       double precision, intent(in)                       :: Jc
       double precision, intent(in)                       :: r
+      double precision, intent(in)                    :: rhoMin
+      double precision, intent(in)                    :: rhoMax
       type(VectInterp), intent(in)                       :: HVI
       double precision, dimension(:,:), intent(in)       :: CurlHk
       double precision, dimension(:,:,:,:), intent(out)  :: drhok
@@ -707,7 +732,7 @@
       double precision                          :: rhoP
 
 ! INITIALISATION
-      invDu = 0.5d0/CST_DU
+      invDu  = 0.5d0/CST_DU
       
 ! RECCUPERATION DU NB DE FONCTIONS D'INTERPOLATIONS
       nbPhiH = getNbVI(HVI)
@@ -731,11 +756,13 @@
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
             rhoM = (CurlHkMdUnNorm/abs(Jc))**(r-1)
             rhoM = E0*rhoM/abs(Jc)
-            if(rhoM < epsilon(1.0d0)) rhoM = epsilon(1.0d0)
+            if(rhoM < rhoMin) rhoM = rhoMin
+            if(rhoM > rhoMax) rhoM = rhoMax
                        
             rhoP = (CurlHkPdUnNorm/abs(Jc))**(r-1)
             rhoP = E0*rhoP/abs(Jc)
-            if(rhoP < epsilon(1.0d0)) rhoP = epsilon(1.0d0)
+            if(rhoP < rhoMin) rhoP = rhoMin
+            if(rhoP > rhoMax) rhoP = rhoMax
             
             drho = (rhoP - rhoM)*invDu          
             drhok(i,1,1,k) = drho

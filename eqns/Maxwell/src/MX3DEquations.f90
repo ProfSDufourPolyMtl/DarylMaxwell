@@ -1911,7 +1911,7 @@ CONTRAITES DE COURRANTS
       
 ! A VENIR
 ! MISE A JOUR  DES CONDITIONS FRONTIERES
-!       call MXEBoundaryCondition(MXE, time, SOL, err)
+!       call MXEBoundaryCondition(MXE, time, SOL(1), err)
 !       if(err /= 0) then
 !          err = FAILURE()
 !          message = 'SetInitialSolution'

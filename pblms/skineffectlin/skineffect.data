@@ -4,9 +4,9 @@ VECT_EDDY_CURRENT
 .false.
 .true.
 .false.
-.true.
+.false.
 1.0d-13
-UMF
+PDS
 .false.
 .false.
 .false.
@@ -32,7 +32,7 @@ BDF
 1.0d-3
 0.0d0
 1.0D-4
-500
+200
 .TRUE.
 .FALSE.
 .FALSE.

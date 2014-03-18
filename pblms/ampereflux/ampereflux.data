@@ -3,10 +3,10 @@ N1-P1
 VECT_EDDY_CURRENT
 .false.
 .false.
-.false.
 .true.
+.false.
 1.0d-5
-UMF
+PDS
 .false.
 .false.
 .false.
