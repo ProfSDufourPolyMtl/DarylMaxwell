@@ -500,10 +500,6 @@
       enddo
       
       if(TSD%diffApp) then
-         call DAXPY
-     &      (
-     &      TSD%nbEqns,BDFCj(i+1,TSD%Order),TSD%phi(i)%DP,1,TSD%yp0,1
-     &      )
          err = OK()
          return
       endif
