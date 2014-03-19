@@ -505,7 +505,7 @@
          if(TSD%diffApp) then
             call DAXPY
      &      (
-     &      TSD%nbEqns,BDFCj(i+1,TSD%Order),TSD%phi(2)%DP,1,TSD%yp0,1
+     &      TSD%nbEqns,BDFCj(2,TSD%Order),TSD%phi(1)%DP,1,TSD%yp0,1
      &      )
             err = OK()
             return
