@@ -493,22 +493,24 @@
       call DZEROS(TSD%nbEqns,TSD%yp0)
       dt = 1.0d0
       
-! BOUCLE DE CONSTRUCTION DE L'APPROXIMATION DE LA DERIVEE
-      TSD%diffApp = .false.
-      do i = 1, TSD%diffAppStep
-         TSD%diffApp = TSD%diffApp .or.  (TSD%t(i) < 0.0d0)
-      enddo
-      
-      if(TSD%diffApp) then
-         call DAXPY
-     &      (
-     &      TSD%nbEqns,BDFCj(i+1,TSD%Order),TSD%phi(i)%DP,1,TSD%yp0,1
-     &      )
-         err = OK()
-         return
-      endif
+
 
       if(TSD%adapt)then
+! BOUCLE DE CONSTRUCTION DE L'APPROXIMATION DE LA DERIVEE
+         TSD%diffApp = .false.
+         do i = 1, TSD%diffAppStep
+            TSD%diffApp = TSD%diffApp .or.  (TSD%t(i) < 0.0d0)
+         enddo
+         
+         if(TSD%diffApp) then
+            call DAXPY
+     &      (
+     &      TSD%nbEqns,BDFCj(i+1,TSD%Order),TSD%phi(2)%DP,1,TSD%yp0,1
+     &      )
+            err = OK()
+            return
+         endif
+      
          do i = 1, TSD%Order
 ! PREDICTION DE LA CORRECTION 
             dt = dt*(TSD%t(1) + TSD%dt - TSD%t(i))         

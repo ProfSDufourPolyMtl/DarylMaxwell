@@ -120,7 +120,7 @@
 
 ! CORPS DE LA FONCTION
       if(tag == 20 .or. tag == 24 .or. tag == 28 .or. tag == 32) then 
-         Current = sin(120.0d0*CST_PI*t)*0.5d0
+         Current = sin(120.0d0*CST_PI*t)*0.5d5
          N = (/0.0d0, 0.0d0, 1.0d0/)
          flag = 1
       endif  
@@ -204,8 +204,8 @@
             
          elseif(tag==5 .or. tag==6 .or. tag==7 .or. tag==8)then
             PQType     = 'POWERLAW'
-            PQParam(1:3) = (/1.0d-4,1.0d0/(CST_PI*1.0d-4),10.0d0/)
-            PQParam(4:5) = (/1.0d-20,1.0d-6/)
+            PQParam(1:3) = (/1.0d-4,1.0d5/(CST_PI*1.0d-4),30.0d0/)
+            PQParam(4:5) = (/1.0d-20,1.0d-8/)
          endif
       
       case('EPS')
