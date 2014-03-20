@@ -49,4 +49,4 @@ COLAMD_LIB   = -L$(COLAMD_PATH)/Lib/ -lcolamd
 CCOLAMD_LIB  = -L$(CCOLAMD_PATH)/Lib/ -lccolamd 
 CAMD_LIB     = -L$(CAMD_PATH)/Lib/ -lcamd
 METIS_LIB    = -L$(METIS_PATH)/ -lmetis
-PARDISO_LIB  = -L$(PARDISO_PATH)/ -lpardiso412-GNU450-X86-64 $(LAPACK_LIB) $(BLAS_LIB) -fopenmp -lpthread -lm
+PARDISO_LIB  = -L$(PARDISO_PATH)/ -lpardiso $(LAPACK_LIB) $(BLAS_LIB) -lgomp -lpthread -lm -lgfortran

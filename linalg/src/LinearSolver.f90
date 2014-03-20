@@ -425,21 +425,21 @@
       call pardiso 
      &  (
      &   pt, maxfct, mnum, mtype, phase, ARowDim, AVal, ARowPtr,
-     &   AColInd, idum, nrhs, iparm, msglvl, b, x, err
+     &   AColInd, idum, nrhs, iparm, msglvl, ddum, ddum, err, dparm
      &  )
      
       phase     = 22
       call pardiso 
      &  (
      &   pt, maxfct, mnum, mtype, phase, ARowDim, AVal, ARowPtr,
-     &   AColInd, idum, nrhs, iparm, msglvl, b, x, err
+     &   AColInd, idum, nrhs, iparm, msglvl, ddum, ddum, err, dparm
      &  )
      
       phase     = 33
       call pardiso 
      &  (
      &   pt, maxfct, mnum, mtype, phase, ARowDim, AVal, ARowPtr,
-     &   AColInd, idum, nrhs, iparm, msglvl, b, x, err
+     &   AColInd, idum, nrhs, iparm, msglvl, b, x, err, dparm
      &  )
 
       if( err /= 0) then
@@ -453,7 +453,7 @@
       call pardiso 
      &  (
      &   pt, maxfct, mnum, mtype, phase, ARowDim, ddum, idum, idum,
-     &   idum, nrhs, iparm, msglvl, ddum, ddum, err
+     &   idum, nrhs, iparm, msglvl, ddum, ddum, err, dparm
      &  )
 
       if( err /= 0) then
