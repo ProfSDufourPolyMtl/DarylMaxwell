@@ -493,8 +493,6 @@
       call DZEROS(TSD%nbEqns,TSD%yp0)
       dt = 1.0d0
       
-
-
       if(TSD%adapt)then
 ! BOUCLE DE CONSTRUCTION DE L'APPROXIMATION DE LA DERIVEE
          TSD%diffApp = .false.
@@ -507,26 +505,25 @@
      &      (
      &      TSD%nbEqns,BDFCj(2,TSD%Order),TSD%phi(1)%DP,1,TSD%yp0,1
      &      )
-            err = OK()
-            return
-         endif
+         else
       
-         do i = 1, TSD%Order
+            do i = 1, TSD%Order
 ! PREDICTION DE LA CORRECTION 
-            dt = dt*(TSD%t(1) + TSD%dt - TSD%t(i))         
-            call DAXPY(TSD%nbEqns,dt,TSD%phi(i+1)%DP,1,TSD%y0,1)
+               dt = dt*(TSD%t(1) + TSD%dt - TSD%t(i))         
+               call DAXPY(TSD%nbEqns,dt,TSD%phi(i+1)%DP,1,TSD%y0,1)
 
 ! PREDICTION DE SA DERIVEE
-            sdt = 0.0d0
-            do j = 1, i
-               ddum = 1.0d0
-               do k = 1, i
-                  if(k/=j) ddum = ddum*(TSD%t(1) + TSD%dt - TSD%t(k))
-               enddo 
-               sdt = sdt + ddum
+               sdt = 0.0d0
+               do j = 1, i
+                  ddum = 1.0d0
+                  do k = 1, i
+                     if(k/=j) ddum = ddum*(TSD%t(1) + TSD%dt - TSD%t(k))
+                  enddo 
+                  sdt = sdt + ddum
+               enddo
+               call DAXPY(TSD%nbEqns,sdt,TSD%phi(i+1)%DP,1,TSD%yp0,1)
             enddo
-            call DAXPY(TSD%nbEqns,sdt,TSD%phi(i+1)%DP,1,TSD%yp0,1)
-         enddo
+         endif
       else
          do i = 1, TSD%Order
             call DAXPY
