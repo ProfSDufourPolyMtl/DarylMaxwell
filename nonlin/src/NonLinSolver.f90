@@ -203,6 +203,7 @@
       integer                                   :: ProjDim
       character(len=8)                          :: cdum
       integer                                   :: i
+      integer                                   :: idum
       double precision                          :: ti, tf
 
 ! VARIABLES NAVIER-STOKES   
@@ -436,11 +437,11 @@
          endif
       
           
-         NLS%nbUnknown = getMeshNbDOF(NLS%MD, err)
+         idum = getMeshNbDOF(NLS%MD, err)
          call TimeSchemeInitialize
      &   (
      &   NLS%TSD, TimeScheme, order, adapt, WithRestart, dt, ratio0,  
-     &   dtRtol, dtAtol, NLS%nbUnknown, err
+     &   dtRtol, dtAtol, idum, err
      &   )          
          if(err /= 0) stop  
 #endif  
@@ -566,11 +567,11 @@
             return
          endif
       
-         NLS%nbUnknown = getMeshNbDOF(NLS%MD, err)         
+         idum = getMeshNbDOF(NLS%MD, err)         
          call TimeSchemeInitialize
      &   (
      &   NLS%TSD, TimeScheme, order, adapt, WithRestart, dt, ratio0, 
-     &   dtRtol, dtAtol, NLS%nbUnknown, err
+     &   dtRtol, dtAtol, idum, err
      &   )          
          if(err /= 0) stop             
 #endif         

@@ -1907,17 +1907,21 @@ CONTRAITES DE COURRANTS
 
 ! MISE-A-JOURS 
       realloc = .false.
-   
-      
-! A VENIR
+
+! RETOUR RAPIDE
+      if(time <= 0.0d0) then 
+         err = OK()
+         return
+      endif
+
 ! MISE A JOUR  DES CONDITIONS FRONTIERES
-!       call MXEBoundaryCondition(MXE, time, SOL(1), err)
-!       if(err /= 0) then
-!          err = FAILURE()
-!          message = 'SetInitialSolution'
-!          call WriteErrMessage(err,from, message)
-!          return
-!       endif   
+      call MXEBoundaryCondition(MXE, time, SOL(1)%DP, err)
+      if(err /= 0) then
+         err = FAILURE()
+         message = 'SetInitialSolution'
+         call WriteErrMessage(err,from, message)
+         return
+      endif   
       
       err = OK()
       return

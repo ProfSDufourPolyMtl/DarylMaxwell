@@ -281,7 +281,7 @@ class DarylDisplay:
 		self.resTol         = '1.0d-6'
 		self.du             = '1.0d-6'
 		self.precdeg        = '7'
-		self.TimeScheme     = 'BDF2'
+		self.TimeScheme     = 'BDF'
 		self.order          = '2'
 		self.adapt          = '.false.'
 		self.dtRestart      = '.false.'
