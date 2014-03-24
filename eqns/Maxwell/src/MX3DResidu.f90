@@ -89,7 +89,7 @@
 !======================================================================!
       subroutine VectMassH
      &  (
-     &  RW, ED, dHdt, PsiH, DHkDt, nbPsiH, invdt, muk, dmuk, nbQuad, 
+     &  RW, ED, dHdt, PsiH, DHkDt, nbPsiH, Cj, muk, dmuk, nbQuad, 
      &  weight, jac, buildMat, diff, elMat, elRHS, err
      &  )
       implicit none 
@@ -100,7 +100,7 @@
       double precision, dimension(:,:,:), intent(in)  :: PsiH
       integer, intent(in)                             :: nbPsiH
       double precision, dimension(:,:), intent(in)    :: DHkDt      
-      double precision, intent(in)                    :: invdt
+      double precision, intent(in)                    :: Cj
       double precision, dimension(:,:,:), intent(in)  :: muk
       double precision, dimension(:,:,:,:)            :: dmuk
       integer, intent(in)                             :: nbQuad
@@ -141,7 +141,7 @@
 ! AJOUT A LA MATRICE ELEMENTAIRE
          if(buildMat)then
             elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n)
-     &                        + RW%RESIDU(1:nbPsiH)*invdt
+     &                        + RW%RESIDU(1:nbPsiH)*Cj
          endif
 
 ! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
@@ -163,7 +163,7 @@
 !======================================================================!
       subroutine VectGradMuMass
      &  (
-     &  RW, ED, H, dHdt, PsiH, Hk, DHkDt, nbPsiH, invdt, gradmuk,
+     &  RW, ED, H, dHdt, PsiH, Hk, DHkDt, nbPsiH, Cj, gradmuk,
      &  dgradmuk, nbQuad, weight, jac, buildMat, diff, elMat, elRHS, 
      &  err
      &  )
@@ -177,7 +177,7 @@
       integer, intent(in)                             :: nbPsiH
       double precision, dimension(:,:), intent(in)    :: Hk
       double precision, dimension(:,:), intent(in)    :: DHkDt      
-      double precision, intent(in)                    :: invdt
+      double precision, intent(in)                    :: Cj
       double precision, dimension(:,:,:,:)            :: gradmuk
       double precision, dimension(:,:,:,:,:)          :: dgradmuk
       integer, intent(in)                             :: nbQuad
@@ -241,7 +241,7 @@
 ! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
       call VectDGradMuMass
      &  (
-     &  RW, ED, PsiH, Hk, DHkDt, nbPsiH, invdt, dgradmuk, nbQuad, 
+     &  RW, ED, PsiH, Hk, DHkDt, nbPsiH, Cj, dgradmuk, nbQuad, 
      &  weight, jac, buildMat, diff, elMat, err
      &  )
 
@@ -329,7 +329,7 @@
 !======================================================================!
       subroutine VectDGradMuMass
      &  (
-     &  RW, ED, PsiH, Hk, DHkDt, nbPsiH, invdt, dgradmuk, nbQuad, 
+     &  RW, ED, PsiH, Hk, DHkDt, nbPsiH, Cj, dgradmuk, nbQuad, 
      &  weight, jac, buildMat, diff, elMat, err
      &  )
       implicit none 
@@ -340,7 +340,7 @@
       integer, intent(in)                             :: nbPsiH
       double precision, dimension(:,:), intent(in)    :: Hk
       double precision, dimension(:,:), intent(in)    :: DHkDt      
-      double precision, intent(in)                    :: invdt
+      double precision, intent(in)                    :: Cj
       double precision, dimension(:,:,:,:,:)          :: dgradmuk
       integer, intent(in)                             :: nbQuad
       double precision, dimension(:), intent(in)      :: weight
@@ -1032,7 +1032,7 @@
 !======================================================================!
 !       subroutine NodalMassH
 !      &  (
-!      &  RW, ED, dHdt, PhiH, DHkDt, nbPhiH, invdt, muk, dmuk, nbQuad, 
+!      &  RW, ED, dHdt, PhiH, DHkDt, nbPhiH, Cj, muk, dmuk, nbQuad, 
 !      &  weight, jac, buildMat, diff, elMat, elRHS, err
 !      &  )
 !       implicit none 
@@ -1043,7 +1043,7 @@
 !       double precision, dimension(:,:), intent(in)    :: PhiH
 !       double precision, dimension(:,:), intent(in)    :: DHkDt
 !       integer, intent(in)                             :: nbPhiH
-!       double precision, intent(in)                    :: invdt
+!       double precision, intent(in)                    :: Cj
 !       double precision, dimension(:,:,:), intent(in)  :: muk
 !       double precision, dimension(:,:,:,:), intent(in):: dmuk
 !       integer, intent(in)                             :: nbQuad
@@ -1094,7 +1094,7 @@
 !             if(buildMat)then
 !                elMat(FINDEX:LINDEX,CINDEX) = 
 !      &         elMat(FINDEX:LINDEX,CINDEX) +
-!      &         RW%VRESIDU(FINDEX:LINDEX,i)*invdt
+!      &         RW%VRESIDU(FINDEX:LINDEX,i)*Cj
 !             endif
 ! 
 ! ! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE

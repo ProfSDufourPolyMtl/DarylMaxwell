@@ -114,7 +114,7 @@
       type(Matrix)                              :: PMat
       
       integer                                   :: nbDOF       = 0
-      double precision                          :: SOLdt       = 1.0d0
+      double precision                          :: SOLCj       = 1.0d0
       type(DoublePointer),dimension(:),pointer  :: SOL         => NULL()
       double precision, dimension(:),pointer    :: t           => NULL()
       double precision, dimension(:), pointer   :: dSOLdt      => NULL()
@@ -817,7 +817,7 @@
 ! CALCUL DE LA DERIVEE
       if(NLS%unsteady) call TimeSchemeDiff
      &   (
-     &   NLS%TSD, NLS%SOL, NLS%dSOLdt, NLS%SOLdt, err
+     &   NLS%TSD, NLS%SOL, NLS%dSOLdt, NLS%SOLCj, err
      &   )
       
 ! AIGUILLAGE 
@@ -826,7 +826,7 @@
       case('NSE')
          call NSEAssembly
      &   (
-     &   NLS%NSE, NLS%time, NLS%SOL(1)%DP, NLS%dSOLdt, NLS%SOLdt,
+     &   NLS%NSE, NLS%time, NLS%SOL(1)%DP, NLS%dSOLdt, NLS%SOLCj,
      &   NLS%pkrylov, NLS%diff, NLS%buildMat, NLS%PERM, NLS%AMat,  
      &   NLS%PMat, NLS%dSOL, NLS%RHS, NLS%DGResNRMP, NLS%DGdSNRMP, 
      &   NLS%DGdSNRMINF, err
@@ -836,7 +836,7 @@
       case('MXE')
          call MXEAssembly
      &   (
-     &   NLS%MXE, NLS%time, NLS%SOL(1)%DP, NLS%dSOLdt, NLS%SOLdt,
+     &   NLS%MXE, NLS%time, NLS%SOL(1)%DP, NLS%dSOLdt, NLS%SOLCj,
      &   NLS%pkrylov, NLS%diff, NLS%buildMat, NLS%PERM, NLS%AMat,  
      &   NLS%PMat, NLS%dSOL, NLS%RHS, err
      &   )
@@ -1659,7 +1659,7 @@
       case('NSE')
          call NSETimeStepInitialize
      &   (
-     &   NLS%NSE, NLS%SOL, NLS%dSOLdt, NLS%SOLdt, err
+     &   NLS%NSE, NLS%SOL, NLS%dSOLdt, NLS%SOLCj, err
      &   )
          if(err /= 0) return
 #endif    
@@ -1667,7 +1667,7 @@
       case('MXE')
          call MXETimeStepInitialize
      &   (
-     &   NLS%MXE, NLS%SOL, NLS%dSOLdt, NLS%SOLdt, err
+     &   NLS%MXE, NLS%SOL, NLS%dSOLdt, NLS%SOLCj, err
      &   )
          if(err /= 0) return
 #endif         
