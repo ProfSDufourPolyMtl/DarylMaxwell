@@ -538,6 +538,8 @@
       integer                                   :: i
       double precision, dimension(:), pointer   :: LS          => NULL()
       double precision, dimension(:), pointer   :: RS          => NULL()
+      
+      double precision                          :: MAXRHS
 
 ! HERE WE GO!
 ! CONVERTION LA MATRICE AU BON FORMAT (**CONVERTION DESTRUCTIVE**)
@@ -572,6 +574,17 @@
       call ComputeRescale(A, LS, RS, err)
       call Rescale(A, LS, RS, err)
       call DXDIVY(ARowDim,b,LS)
+      
+      MAXRHS = 1.0d-20
+      do i = 1, ARowDim
+         MAXRHS = MAX(MAXRHS,abs(b(i)))
+      enddo 
+      if(MAXRHS <= 1.0d-20) MAXRHS = 1.0d0
+      
+      do i = 1, ARowDim
+         b(i) = b(i)/MAXRHS
+         if(abs(b(i)) < 1.0d-20) b(i) = 0.0d0
+      enddo
 
 ! INITIALISATION DES METHODES ITERATIVES ET DES PRECONDITIONNEURS
       call IterMethInitialize
@@ -614,6 +627,10 @@
       endif
       
 ! REMISE A L'ECHELLE
+      do i = 1, ARowDim
+         x(i) = x(i)*MAXRHS
+      enddo
+      
       call DXDIVY(ARowDim,x,RS)
       call Unrescale(A, LS, RS, err)
       
