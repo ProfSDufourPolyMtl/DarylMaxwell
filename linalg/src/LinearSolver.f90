@@ -583,7 +583,7 @@
       
       do i = 1, ARowDim
          b(i) = b(i)/MAXRHS
-         if(abs(b(i)) < 1.0d-20) b(i) = 0.0d0
+!          if(abs(b(i)) < 1.0d-20) b(i) = 0.0d0
       enddo
 
 ! INITIALISATION DES METHODES ITERATIVES ET DES PRECONDITIONNEURS
