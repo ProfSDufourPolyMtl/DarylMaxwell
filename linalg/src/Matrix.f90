@@ -269,7 +269,14 @@
       integer, intent(in)                        :: colInd
       double precision, intent(in)               :: Val
       integer, intent(out)                       :: err 
-
+      
+! VERIFICATION
+      if(ISNAN(val))then 
+         err = RANGE_ERR()
+         call WriteErrMessage(err,'addMat','NaN')
+         return
+      endif
+     
 ! ON LANCE LA FONCTION APPROPRIEE
       select case(trim(M%storage))
       case('CRS')

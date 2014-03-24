@@ -742,7 +742,7 @@
 !======================================================================!
       subroutine MXEAssemblySetup
      &  (
-     &  MXE, e, time, SOL, dSOLdt, SOLdt, PERM, diff, dSOL, err
+     &  MXE, e, time, SOL, dSOLdt, SOLCj, PERM, diff, dSOL, err
      &  )
       implicit none 
 ! ARGUMENT(S)
@@ -751,7 +751,7 @@
       double precision, intent(in)                 :: time
       double precision, dimension(:), intent(in)   :: SOL
       double precision, dimension(:), intent(in)   :: dSOLdt
-      double precision                             :: SOLdt
+      double precision                             :: SOLCj
       integer, dimension(:), intent(in)            :: PERM
       logical, intent(in)                          :: diff
       double precision, dimension(:), intent(inout):: dSOL 
@@ -868,10 +868,10 @@
      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
      &     )
       
-!       call MXGradPermeability
-!      &     (
-!      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
-!      &     )
+      call MXGradPermeability
+     &     (
+     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
+     &     )
      
       call MXResistivity
      &     (
@@ -885,11 +885,11 @@
      &   MXE%dmuk, MXE%dU, err
      &   )
      
-!          call MXDGradPermeability
-!      &   (
-!      &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
-!      &   MXE%dGradmuk, MXE%dU, err
-!      &   )
+         call MXDGradPermeability
+     &   (
+     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
+     &   MXE%dGradmuk, MXE%dU, err
+     &   )
      
          call MXDResistivity
      &   (
@@ -988,7 +988,7 @@
 !======================================================================!
       subroutine MXEAssembly
      &  (
-     &  MXE, time, SOL, dSOLdt, SOLdt, pkrylov, diff, 
+     &  MXE, time, SOL, dSOLdt, SOLCj, pkrylov, diff, 
      &  buildMat, PERM, AMat, PMat, dSOL, RHS, err
      &  )
       implicit none 
@@ -997,7 +997,7 @@
       double precision, intent(in)                 :: time
       double precision, dimension(:), intent(inout):: SOL
       double precision, dimension(:), intent(in)   :: dSOLdt
-      double precision, intent(in)                 :: SOLdt
+      double precision, intent(in)                 :: SOLCj
       logical, intent(in)                          :: pkrylov
       logical, intent(in)                          :: diff
       logical, intent(in)                          :: buildMat
@@ -1052,12 +1052,12 @@
 ! INITIALISATION DES DONNES LOCALES
          call MXEAssemblySetup
      &   (
-     &   MXE, e, time, SOL, dSOLdt, SOLdt, PERM, diff, dSOL, err
+     &   MXE, e, time, SOL, dSOLdt, SOLCj, PERM, diff, dSOL, err
      &   )  
 ! CONSTRUCTION DU SYSTEME ELEMENTAIRE
          select case(trim(MXE%problem))
          case ('VECT_EDDY_CURRENT')
-            call VectEddyCurrent(MXE, time, SOLdt, buildmat, diff, err)
+            call VectEddyCurrent(MXE, time, SOLCj, buildmat, diff, err)
             
          case default 
             err = INVALID_ARG_ERR()
@@ -1861,13 +1861,13 @@ CONTRAITES DE COURRANTS
 !======================================================================!
 !                                                                      !
 !======================================================================! 
-      subroutine MXETimeStepInitialize(MXE, SOL, dSOLdt, SOLdt, err)
+      subroutine MXETimeStepInitialize(MXE, SOL, dSOLdt, SOLCj, err)
       implicit none 
 ! ARGUMENTS
       type(MXEData) , intent(inout)                   :: MXE
       type(DoublePointer), dimension(:), intent(inout):: SOL
       double precision, dimension(:), intent(inout)   :: dSOLdt
-      double precision                                :: SOLdt
+      double precision                                :: SOLCj
       integer, intent(out)                            :: err
 
 ! VARIABLES

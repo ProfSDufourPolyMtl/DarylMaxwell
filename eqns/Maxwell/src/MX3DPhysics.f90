@@ -753,12 +753,12 @@
             CurlHkMdUnNorm = NORM2(CurlHkdUn)
 
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
-            rhoM = (CurlHkMdUnNorm/abs(Jc))**(r-1)
+            rhoM = (CurlHkMdUnNorm/abs(Jc))**(r-1.0d0)
             rhoM = E0*rhoM/abs(Jc)
             if(rhoM < rhoMin) rhoM = rhoMin
             if(rhoM > rhoMax) rhoM = rhoMax
                        
-            rhoP = (CurlHkPdUnNorm/abs(Jc))**(r-1)
+            rhoP = (CurlHkPdUnNorm/abs(Jc))**(r-1.0d0)
             rhoP = E0*rhoP/abs(Jc)
             if(rhoP < rhoMin) rhoP = rhoMin
             if(rhoP > rhoMax) rhoP = rhoMax
