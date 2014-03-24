@@ -102,6 +102,7 @@
       integer                                   :: i 
       double precision, dimension(:), pointer   :: LS          => NULL()
       double precision, dimension(:), pointer   :: RS          => NULL()
+      double precision                          :: nrminf      =  0.0d0
 
 ! HERE WE GO!
       select case(trim(solver))
@@ -140,6 +141,10 @@
          call Rescale(A, LS, RS, err)
          call DXDIVY(ARowDim,b,LS)
          
+         nrminf = DNRMINF(ARowDim,b)
+         if(nrminf < 1.0d0) nrminf = 1.0d0
+         call DSCAL(ARowDim, 1.0d0/nrminf, b, 1)
+         
 ! APPEL DU SOLVEUR
          call PardisoSolve(ARowDim, AVal, ARow, ACol, x, b, err)
 
@@ -151,6 +156,7 @@
          endif 
          
 ! REMISE A L'ECHELLE
+         call DSCAL(ARowDim, nrminf, x, 1)
          call DXDIVY(ARowDim,x,RS)   
          call Unrescale(A, LS, RS, err)
    
@@ -189,7 +195,11 @@
 ! REMISE A L'ECHELLE
          call ComputeRescale(A, LS, RS, err)
          call Rescale(A, LS, RS, err)
-         call DXDIVY(AColDim,b,LS)    
+         call DXDIVY(AColDim,b,LS) 
+         
+         nrminf = DNRMINF(ARowDim,b)
+         if(nrminf < 1.0d0) nrminf = 1.0d0
+         call DSCAL(ARowDim, 1.0d0/nrminf, b, 1)
 
 ! PASSAGE A L'INDEXATION C
          call shiftMatBase(A,-1)
@@ -211,6 +221,7 @@
          call shiftMatBase(A,1)
          
 ! REMISE A L'ECHELLE
+         call DSCAL(ARowDim, nrminf, x, 1)
          call DXDIVY(AColDim,x,RS)  
          call Unrescale(A, LS, RS, err)
          
@@ -538,6 +549,7 @@
       integer                                   :: i
       double precision, dimension(:), pointer   :: LS          => NULL()
       double precision, dimension(:), pointer   :: RS          => NULL()
+      double precision                          :: nrminf      =  0.0d0
 
 ! HERE WE GO!
 ! CONVERTION LA MATRICE AU BON FORMAT (**CONVERTION DESTRUCTIVE**)
@@ -572,6 +584,10 @@
       call ComputeRescale(A, LS, RS, err)
       call Rescale(A, LS, RS, err)
       call DXDIVY(ARowDim,b,LS)
+      
+      nrminf = DNRMINF(ARowDim,b)
+      if(nrminf < 1.0d0) nrminf = 1.0d0
+      call DSCAL(ARowDim, 1.0d0/nrminf, b, 1)
 
 ! INITIALISATION DES METHODES ITERATIVES ET DES PRECONDITIONNEURS
       call IterMethInitialize
@@ -614,6 +630,7 @@
       endif
       
 ! REMISE A L'ECHELLE
+      call DSCAL(ARowDim, nrminf, x, 1)
       call DXDIVY(ARowDim,x,RS)
       call Unrescale(A, LS, RS, err)
       

@@ -1190,9 +1190,9 @@ CONTRAITES DE COURRANTS
 ! STABILISATION NUMERIQUE DU MEMBRE DE DROITE 
 ! EN D'AUTRES TERMES, SI LA COMPOSANTE I DU MEMBRE DE 
 ! DROITE EST PLUS PETITE QUE LE EPSILON MACHINE, C'EST 0.0D0.
-      do i = 1, nbUnknown
-         if(ABS(RHS(i)) <= epsilon(1.0d0)) RHS(i)=0.0d0
-      enddo
+!       do i = 1, nbUnknown
+!          if(ABS(RHS(i)) <= epsilon(1.0d0)) RHS(i)=0.0d0
+!       enddo
       
       err = OK()
       return
