@@ -2590,14 +2590,10 @@
       
 ! VERIFICATION 
       err = OK()
-      do i = 1, M%rowDim
-         if(LS(i)==0.0d0) err = DIVIDE_BY_ZERO_ERR()
-         do j = M%rowPtr(i), M%rowPtr(i+1) - 1
-            if(RS(M%colInd(j)) == 0.0d0) err = DIVIDE_BY_ZERO_ERR()
-         enddo
-      enddo     
-      if(err /= 0) call WriteErrMessage(err,'ComputeRescale')
-      
+!       if(MINVAL(LS(1:M%rowDim))==0.0d0) err = DIVIDE_BY_ZERO_ERR()
+!       if(MINVAL(RS(1:M%colDim))==0.0d0) err = DIVIDE_BY_ZERO_ERR()  
+!       if(err /= 0) call WriteErrMessage(err,'ComputeRescale')
+!       
       return 
       end subroutine ComputeRescale
 !======================================================================!
