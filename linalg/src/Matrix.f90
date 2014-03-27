@@ -2535,6 +2535,8 @@
       integer, intent(out)                            :: err
 
 ! GESTION DES ERREURS
+      integer                                   :: i 
+      integer                                   :: j 
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
       
@@ -2586,7 +2588,16 @@
          
       end select      
       
+! VERIFICATION 
       err = OK()
+      do i = 1, M%rowDim
+         if(LS(i)==0.0d0) err = DIVIDE_BY_ZERO_ERR()
+         do j = M%rowPtr(i), M%rowPtr(i+1) - 1
+            if(RS(M%colInd(j)) == 0.0d0) err = DIVIDE_BY_ZERO_ERR()
+         enddo
+      enddo     
+      if(err /= 0) call WriteErrMessage(err,'ComputeRescale')
+      
       return 
       end subroutine ComputeRescale
 !======================================================================!
@@ -2606,8 +2617,8 @@
       double precision                          :: dtmp
       
 ! REMISE A L'ECHELLE 0 A 1
-      LS = 1.0d0
-      RS = 1.0d0
+      LS = 0.0d0
+      RS = 0.0d0
 
 ! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
       do i = 1, M%rowDim        
@@ -2638,8 +2649,8 @@
       double precision                          :: dtmp
       
 ! REMISE A L'ECHELLE 0 A 1
-      LS = 1.0d0
-      RS = 1.0d0
+      LS = 0.0d0
+      RS = 0.0d0
 
 ! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
       do i = 1, M%colDim        

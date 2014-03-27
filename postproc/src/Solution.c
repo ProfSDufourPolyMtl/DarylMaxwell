@@ -1,6 +1,6 @@
 #include "Solution.h"
 
-#define VALIDATION
+// #define VALIDATION
 
 /*====================================================================*/
 /* Pour la gestion des element de Nedelec                             */

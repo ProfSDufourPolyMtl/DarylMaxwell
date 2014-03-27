@@ -146,6 +146,9 @@
 ! POINTS DE Quad SUR L'ELEMENT COURANT 
       double precision, dimension(3,MAXQUAD)    :: Quad3DK
       
+! ADIMENSIONALISATION
+      double precision, dimension(8)            :: AdimCoeff    = 1.0d0
+      
 ! IMPRESSION      
       logical, dimension(12)                    :: OptVar       =.false.      
       
@@ -323,7 +326,6 @@
       
 ! ALLOCATION 
       allocate(MXE%muk(3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%muk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%rhok(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%epsk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%dmuk(MAXNBELDOF,3,3,MAXQUAD),stat=err)
@@ -386,7 +388,7 @@
       MXE%rparam        = rparam
       
 ! ADIMENSIONALISATION
-!       MXE%AdimCoeff = 1.0d0
+      MXE%AdimCoeff = 1.0d0
  
 ! DERIVATION DE GATEAUX
       MXE%dU = dU
@@ -935,9 +937,10 @@
 ! CONSTRUCTION DE LA MATRICE ELEMENTAIRE 
       call VectCurlCurlH
      &  (
-     &  MXE%RW, MXE%ED, MXE%H, MXE%BkCurlPsiH, MXE%CurlHk, MXE%nbPsiH,  
-     &  MXE%rhok, MXE%drhok, MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, 
-     &  buildMat, diff, MXE%elMat, MXE%elRHS, err
+     &  MXE%RW, MXE%ED, MXE%AdimCoeff(2), MXE%H, MXE%BkCurlPsiH, 
+     &  MXE%CurlHk, MXE%nbPsiH, MXE%rhok, MXE%drhok, MXE%nbQuad3D, 
+     &  MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
+     &  MXE%elRHS, err
      &  )
      
 ! STABILISATIONS
@@ -964,18 +967,19 @@
       if(MXE%unsteady) then
          call VectMassH
      &   (
-     &   MXE%RW, MXE%ED, MXE%dHdt, MXE%BkPsiH, MXE%dHkdt, MXE%nbPsiH,
-     &   dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D, MXE%Weight3D,  
-     &   MXE%absJac3D, buildMat, diff, MXE%elMat, MXE%elRHS, err
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1),  MXE%dHdt, MXE%BkPsiH, 
+     &   MXE%dHkdt, MXE%nbPsiH, dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D, 
+     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
+     &   MXE%elRHS, err
      &   )   
          
          if(diff)then 
          call VectGradMuMass
      &   (
-     &   MXE%RW, MXE%ED, MXE%H, MXE%dHdt, MXE%BkPsiH, MXE%Hk, MXE%DHkDt, 
-     &   MXE%nbPsiH, dt, MXE%gradmuk, MXE%dgradmuk, MXE%nbQuad3D, 
-     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
-     &   MXE%elRHS, err
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1), MXE%H, MXE%dHdt, MXE%BkPsiH, 
+     &   MXE%Hk, MXE%DHkDt, MXE%nbPsiH, dt, MXE%gradmuk, MXE%dgradmuk, 
+     &   MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, buildMat, diff, 
+     &   MXE%elMat, MXE%elRHS, err
      &   )    
          endif
       endif
