@@ -6,7 +6,7 @@ VECT_EDDY_CURRENT
 .true.
 .false.
 1.0d-5
-UMF
+PDS
 .false.
 .false.
 .false.

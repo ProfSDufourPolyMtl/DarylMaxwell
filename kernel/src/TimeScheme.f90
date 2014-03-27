@@ -732,7 +732,7 @@
          endif
       endif   
       
-  ! BYPASS
+! BYPASS
       TSD%diffApp = .false.
       do i = 1, TSD%diffAppStep
          TSD%diffApp = TSD%diffApp .or.  (TSD%t(i) < 0.0d0)

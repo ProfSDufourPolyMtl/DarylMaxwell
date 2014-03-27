@@ -197,9 +197,9 @@
          call Rescale(A, LS, RS, err)
          call DXDIVY(AColDim,b,LS) 
          
-         nrminf = DNRMINF(ARowDim,b)
+         nrminf = DNRMINF(AColDim,b)
          if(nrminf < 1.0d0) nrminf = 1.0d0
-         call DSCAL(ARowDim, 1.0d0/nrminf, b, 1)
+         call DSCAL(AColDim, 1.0d0/nrminf, b, 1)
 
 ! PASSAGE A L'INDEXATION C
          call shiftMatBase(A,-1)
@@ -221,7 +221,7 @@
          call shiftMatBase(A,1)
          
 ! REMISE A L'ECHELLE
-         call DSCAL(ARowDim, nrminf, x, 1)
+         call DSCAL(AColDim, nrminf, x, 1)
          call DXDIVY(AColDim,x,RS)  
          call Unrescale(A, LS, RS, err)
          
