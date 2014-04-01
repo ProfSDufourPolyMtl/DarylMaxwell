@@ -323,7 +323,6 @@
       
 ! ALLOCATION 
       allocate(MXE%muk(3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%muk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%rhok(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%epsk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%dmuk(MAXNBELDOF,3,3,MAXQUAD),stat=err)

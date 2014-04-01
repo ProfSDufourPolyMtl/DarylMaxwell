@@ -2606,8 +2606,8 @@
       double precision                          :: dtmp
       
 ! REMISE A L'ECHELLE 0 A 1
-      LS = 1.0d0
-      RS = 1.0d0
+      LS = 0.0d0
+      RS = 0.0d0
 
 ! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
       do i = 1, M%rowDim        
@@ -2638,8 +2638,8 @@
       double precision                          :: dtmp
       
 ! REMISE A L'ECHELLE 0 A 1
-      LS = 1.0d0
-      RS = 1.0d0
+      LS = 0.0d0
+      RS = 0.0d0
 
 ! CALCUL DES NORMES INF DE CHAQUE LIGNE ET DE CHAQUE COLONNE
       do i = 1, M%colDim        
