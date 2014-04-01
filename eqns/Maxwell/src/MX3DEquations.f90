@@ -146,6 +146,9 @@
 ! POINTS DE Quad SUR L'ELEMENT COURANT 
       double precision, dimension(3,MAXQUAD)    :: Quad3DK
       
+! ADIMENSIONALISATION
+      double precision, dimension(8)            :: AdimCoeff    = 1.0d0
+      
 ! IMPRESSION      
       logical, dimension(12)                    :: OptVar       =.false.      
       
@@ -385,7 +388,7 @@
       MXE%rparam        = rparam
       
 ! ADIMENSIONALISATION
-!       MXE%AdimCoeff = 1.0d0
+      MXE%AdimCoeff = 1.0d0
  
 ! DERIVATION DE GATEAUX
       MXE%dU = dU
@@ -647,7 +650,8 @@
 ! RECCUPERATION DES INFORMATIONS DE L'ELEMENT E
          call getMeshElNumbr(MXE%MD, e, MXE%elNumbr, err)
          call getMeshElVertex(MXE%MD, e, MXE%elVert, err)
-         call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+!          call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+         call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
          
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
          call BkMat(MXE%elVert, MXE%Bk, jac, err)
@@ -787,7 +791,8 @@
 ! ON VA CHERCHER LA NUMEROTATION LOCALE
       call getMeshElNumbr(MXE%MD,e,MXE%elNumbr, err)
       call getMeshElVertex(MXE%MD,e,MXE%elVert,err)
-      call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+!       call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+      call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
       
       NBELDOF  = getVarNBELDOF(MXE%ED,'',err)   
 
@@ -934,9 +939,10 @@
 ! CONSTRUCTION DE LA MATRICE ELEMENTAIRE 
       call VectCurlCurlH
      &  (
-     &  MXE%RW, MXE%ED, MXE%H, MXE%BkCurlPsiH, MXE%CurlHk, MXE%nbPsiH,  
-     &  MXE%rhok, MXE%drhok, MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, 
-     &  buildMat, diff, MXE%elMat, MXE%elRHS, err
+     &  MXE%RW, MXE%ED, MXE%AdimCoeff(2), MXE%H, MXE%BkCurlPsiH, 
+     &  MXE%CurlHk, MXE%nbPsiH, MXE%rhok, MXE%drhok, MXE%nbQuad3D, 
+     &  MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
+     &  MXE%elRHS, err
      &  )
      
 ! STABILISATIONS
@@ -963,18 +969,19 @@
       if(MXE%unsteady) then
          call VectMassH
      &   (
-     &   MXE%RW, MXE%ED, MXE%dHdt, MXE%BkPsiH, MXE%dHkdt, MXE%nbPsiH,
-     &   dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D, MXE%Weight3D,  
-     &   MXE%absJac3D, buildMat, diff, MXE%elMat, MXE%elRHS, err
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1),  MXE%dHdt, MXE%BkPsiH, 
+     &   MXE%dHkdt, MXE%nbPsiH, dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D, 
+     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
+     &   MXE%elRHS, err
      &   )   
          
          if(diff)then 
          call VectGradMuMass
      &   (
-     &   MXE%RW, MXE%ED, MXE%H, MXE%dHdt, MXE%BkPsiH, MXE%Hk, MXE%DHkDt, 
-     &   MXE%nbPsiH, dt, MXE%gradmuk, MXE%dgradmuk, MXE%nbQuad3D, 
-     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
-     &   MXE%elRHS, err
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1), MXE%H, MXE%dHdt, MXE%BkPsiH, 
+     &   MXE%Hk, MXE%DHkDt, MXE%nbPsiH, dt, MXE%gradmuk, MXE%dgradmuk, 
+     &   MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, buildMat, diff, 
+     &   MXE%elMat, MXE%elRHS, err
      &   )    
          endif
       endif
@@ -1346,7 +1353,8 @@ CONTRAITES DE COURRANTS
 ! ON VA CHERCHER LA NUMEROTATION LOCALE
             call getMeshElNumbr(MXE%MD,e,MXE%elNumbr, err)
             call getMeshElVertex(MXE%MD,e,MXE%elVert,err)
-            call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)  
+!             call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)  
+            call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
 
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
             call BkMat(MXE%elVert, MXE%Bk, jac, err)

@@ -1,6 +1,6 @@
 #include "Solution.h"
 
-#define VALIDATION
+// #define VALIDATION
 
 /*====================================================================*/
 /* Pour la gestion des element de Nedelec                             */
@@ -211,6 +211,7 @@ int FreeSolution(sol *solution)
       solution->Coord[i] = NULL;
    }
    free(solution->Coord);
+   free(solution->Renum);
    
    solution->NbNode     = 0;
    solution->NbGeoNode  = 0;
@@ -480,8 +481,8 @@ int WriteVU(sol *solution, char const *filename)
                c = solution->Variable[i].Numbr[c]-1;
 
 /* Orientation */            
-               e1 = solution->Connect[k][edge[n][0]];
-               e2 = solution->Connect[k][edge[n][1]];
+               e1 = solution->Renum[solution->Connect[k][edge[n][0]]-1];
+               e2 = solution->Renum[solution->Connect[k][edge[n][1]]-1];
                coeff = solution->Data[c];
                if(e1 > e2) coeff = -coeff;
             
@@ -1003,8 +1004,8 @@ int WriteVTK(sol *solution, char const *filename)
             c = solution->Variable[solution->EdgVar[i]].Numbr[c]-1;
 
          /* Orientation */            
-            e1 = solution->Connect[k][edge[n][0]];
-            e2 = solution->Connect[k][edge[n][1]];
+            e1 = solution->Renum[solution->Connect[k][edge[n][0]]-1];
+            e2 = solution->Renum[solution->Connect[k][edge[n][1]]-1];
             coeff = solution->Data[c];
             if(e1 > e2) coeff = -coeff;
           
@@ -1024,8 +1025,8 @@ int WriteVTK(sol *solution, char const *filename)
             c = solution->Variable[solution->EdgVar[i]].Numbr[c]-1;
 
             /* Orientation */            
-            e1 = solution->Connect[k][edge[m][0]];
-            e2 = solution->Connect[k][edge[m][1]];
+            e1 = solution->Renum[solution->Connect[k][edge[m][0]]-1];
+            e2 = solution->Renum[solution->Connect[k][edge[m][1]]-1];
             coeff = solution->Data[c];
             if(e1 > e2) coeff = -coeff;
             fprintf(fdum,"%16.15lE ", coeff);
@@ -1379,8 +1380,15 @@ int ReadCoordFile(sol *solution, char const *CoordFile)
 {
 /* Variables */
    FILE          *fin;
+   fpos_t         bkp;
    int            i; 
-   int            err;   
+   int            err;  
+   
+   int            idum;
+   double         ddum;
+   double         ddum1;
+   double         ddum2;
+   double         ddum3;
    
 /* Corps de la fonction */ 
    fin = NULL;
@@ -1422,24 +1430,59 @@ int ReadCoordFile(sol *solution, char const *CoordFile)
 /* Allocation et remplissage */
    solution->Coord = (double **) calloc(solution->NbNode, sizeof(double *));
    if(solution->Coord == NULL) return EXIT_FAILURE;
+   solution->Renum = (int *) calloc(solution->NbNode,sizeof(int));
+   if(solution->Renum == NULL) return EXIT_FAILURE;
    
-   for(i = 0; i < solution->NbNode; i++)
+// Test de lecture c'est incertain comme test...
+   fgetpos (fin, &bkp);
+   err = fscanf(fin, "%i", &idum); 
+   fsetpos (fin, &bkp);
+   err = fscanf(fin, "%lE", &ddum); 
+   fsetpos (fin, &bkp);
+   err = -1;
+   if((double)idum == ddum) err = 0;  
+
+// Lecture appropriee
+   if(err == 0) 
    {
-      solution->Coord[i] = (double *) calloc(3, sizeof(double));
-      if(solution->Coord[i] == NULL)
+      for(i = 0; i < solution->NbNode; i++)
       {
-         fclose(fin);
-         return EXIT_FAILURE;
+         solution->Coord[i] = (double *) calloc(3, sizeof(double));
+         if(solution->Coord[i] == NULL)
+         {
+            fclose(fin);
+            return EXIT_FAILURE;
+         }       
+         err = fscanf(fin, "%i %lE %lE %lE", &solution->Renum[i], &solution->Coord[i][0], 
+                     &solution->Coord[i][1], &solution->Coord[i][2]);
+         if(err == EOF)
+         {
+            printf("Atteinte inattendue de la fin du fichier %s.\n",CoordFile);
+            fclose(fin);
+            return EXIT_FAILURE;
+         }
       }
-                                   
-      err = fscanf(fin, "%lE %lE %lE", &solution->Coord[i][0], 
-                   &solution->Coord[i][1], &solution->Coord[i][2]);
-      if(err == EOF)
+   }
+   else
+   {
+      for(i = 0; i < solution->NbNode; i++)
       {
-         printf("Atteinte inattendue de la fin du fichier %s.\n",CoordFile);
-         fclose(fin);
-         return EXIT_FAILURE;
-      }  
+         solution->Coord[i] = (double *) calloc(3, sizeof(double));
+         if(solution->Coord[i] == NULL)
+         {
+            fclose(fin);
+            return EXIT_FAILURE;
+         }       
+         err = fscanf(fin, "%lE %lE %lE", &solution->Coord[i][0], 
+                     &solution->Coord[i][1], &solution->Coord[i][2]);
+         solution->Renum[i] = i-1; 
+         if(err == EOF)
+         {
+            printf("Atteinte inattendue de la fin du fichier %s.\n",CoordFile);
+            fclose(fin);
+            return EXIT_FAILURE;
+         }
+      }
    }
    
    fclose(fin);

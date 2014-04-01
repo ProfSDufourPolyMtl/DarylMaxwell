@@ -2535,6 +2535,8 @@
       integer, intent(out)                            :: err
 
 ! GESTION DES ERREURS
+      integer                                   :: i 
+      integer                                   :: j 
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
       
@@ -2586,7 +2588,12 @@
          
       end select      
       
+! VERIFICATION 
       err = OK()
+      if(MINVAL(LS(1:M%rowDim))==0.0d0) err = DIVIDE_BY_ZERO_ERR()
+      if(MINVAL(RS(1:M%colDim))==0.0d0) err = DIVIDE_BY_ZERO_ERR()  
+      if(err /= 0) call WriteErrMessage(err,'ComputeRescale')
+      
       return 
       end subroutine ComputeRescale
 !======================================================================!

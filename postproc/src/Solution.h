@@ -56,6 +56,7 @@ typedef struct
    int            NbFaceDNode;
    int            NbIntDNode;
    double       **Coord;
+   int           *Renum;
    
    int            NbElement;
    int            NbElNode;

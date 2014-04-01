@@ -119,9 +119,9 @@
          endif 
 
 ! REINITIALISATION DES POINTEURS
-      nullify(ACol)
-      nullify(ARow)
-      nullify(AVal)
+         nullify(ACol)
+         nullify(ARow)
+         nullify(AVal)
 
 ! RECCUPERATION DES TABLES DE LA MATRICE ET SA DIMENSION
          call getMatTbl(A, ARow, ACol, AVal, err)
