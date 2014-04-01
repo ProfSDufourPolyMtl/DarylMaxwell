@@ -468,13 +468,14 @@
 !======================================================================!
       subroutine VectMixedH
      &  (
-     &  RW, ED, H, PsiH, Hk, nbPsiH, L, GradPhiL, nbPhiL, muk, dmuk, 
+     &  RW, ED, A, H, PsiH, Hk, nbPsiH, L, GradPhiL, nbPhiL, muk, dmuk, 
      &  nbQuad, weight, jac, buildMat, diff, elMat, elRHS, err
      &  )
       implicit none 
 ! ARGUMENT(S)
       type(MX3DResiduWorkspace), intent(inout)        :: RW
       type(ElementData), intent(in)                   :: ED
+      double precision, intent(in)                    :: A
       double precision, dimension(:), intent(in)      :: H
       double precision, dimension(:,:,:), intent(in)  :: PsiH
       double precision, dimension(:,:), intent(in)    :: Hk
@@ -535,7 +536,7 @@
 !      &     + GradPhiL(n,2,k)*PsiH(1:nbPsiH,2,k)
 !      &     + GradPhiL(n,3,k)*PsiH(1:nbPsiH,3,k))*weight(k)
 !          enddo 
-         RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH)*ABS(jac)
+         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
          
          CINDEX = LOffset + n
@@ -561,8 +562,8 @@
 ! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
       call VectDMixedH
      &  (
-     &  RW, ED, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, weight, 
-     &  jac, buildMat, diff, elMat, err
+     &  RW, ED, A, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, 
+     &  weight, jac, buildMat, diff, elMat, err
      &  )
       
       err = OK()
@@ -573,13 +574,14 @@
 !======================================================================!
       subroutine VectDMixedH
      &  (
-     &  RW, ED, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, weight, 
-     &  jac, buildMat, diff, elMat, err
+     &  RW, ED, A, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, 
+     &  weight, jac, buildMat, diff, elMat, err
      &  )
       implicit none 
 ! ARGUMENT(S)
       type(MX3DResiduWorkspace), intent(inout)        :: RW
       type(ElementData), intent(in)                   :: ED
+      double precision, intent(in)                    :: A
       double precision, dimension(:,:), intent(in)    :: Hk
       integer, intent(in)                             :: nbPsiH
       double precision, dimension(:), intent(in)      :: L
@@ -641,7 +643,7 @@
      &                        dmuk(1:nbPsiH,3,2,k)*Hk(2,k) + 
      &                        dmuk(1:nbPsiH,3,3,k)*Hk(3,k)))*weight(k)
          enddo 
-         RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH)*ABS(jac)
+         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
          
          CINDEX = LOffset + n

@@ -947,10 +947,10 @@
       if(MXE%mixed)then
          call VectMixedH
      &   (
-     &   MXE%RW, MXE%ED, MXE%H, MXE%BkPsiH, MXE%Hk, MXE%nbPsiH, MXE%L, 
-     &   MXE%BkGradPhiL, MXE%nbPhiL, MXE%muk, MXE%dmuk,  MXE%nbQuad3D,  
-     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
-     &   MXE%elRHS, err
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(3), MXE%H, MXE%BkPsiH, MXE%Hk, 
+     &   MXE%nbPsiH, MXE%L, MXE%BkGradPhiL, MXE%nbPhiL, MXE%muk, 
+     &   MXE%dmuk,  MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, buildMat, 
+     &   diff, MXE%elMat, MXE%elRHS, err
      &   )
       endif
       
@@ -1365,6 +1365,7 @@ CONTRAITES DE COURRANTS
 ! L'ORIENTATION DES ARRETES
                MXE%elEdgeSign(1:MXE%elNbEdge) = 
      &         EdgeVectSign(MXE%ED,MXE%elVertInd)
+     
 ! LES COEFFICIENTS 
                call getElVarCoef(MXE%ED,'H',MXE%elNumbr,SOL,MXE%H,err)
 

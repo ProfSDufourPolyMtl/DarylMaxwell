@@ -90,6 +90,7 @@
          case('H3')
             ND   = 0.0D0
             flag = 0
+            
          end select
       endif 
 
@@ -256,6 +257,17 @@
 ! CORPS DE LA FONCTION 
       PQParam = 1.0d0
       PQType  = 'CONSTANT'
+      
+      select case(trim(name))
+      case('MU')         
+         PQParam = 4.0D-7*CST_PI
+         PQType  = 'CONSTANT'
+         
+      case('RHO')
+	PQType     = 'CONSTANT'
+	PQParam(1) = 1.0d0
+         
+      end select
       
       return
       end subroutine PhysicalQuantity

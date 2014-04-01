@@ -2482,7 +2482,7 @@
       integer                                   :: newNbVect
 
       logical, dimension(:), pointer            :: unused       =>NULL()
-      double precision, parameter               :: distTol = 1.0d-6
+      double precision, parameter               :: distTol = 1.0d-13
       
       integer, dimension(:,:), pointer          :: NodeToMerge => NULL()
       integer, dimension(:,:), pointer          :: VectToMerge => NULL()
@@ -4067,6 +4067,10 @@
       integer                                   :: nbElVert
       double precision, dimension(3,8)          :: vertex
       double precision                          :: jac
+      
+! PARAMETRE
+      double precision, parameter               :: MINJAC = 1.0D-16  
+
 
 ! ALLOCALION
 ! RECCUPERATION DU NOMBRE DE SOMMETS D'UN ELEMENT
@@ -4082,7 +4086,7 @@
 
 ! VERIFICATION
 ! TETRA DEGENERE
-         if(abs(jac) <= epsilon(1.0d0)) then
+         if(abs(jac) <= MINJAC) then
             err = DOMAIN_ERR()
             call WriteErrMessage(err,'JacobianVerify')
             return
