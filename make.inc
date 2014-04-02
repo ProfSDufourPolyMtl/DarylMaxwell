@@ -1,7 +1,7 @@
 # JEU DE COMPILATEURS POUR DARYL ET HSL SEULEMENT ET FLAGS DE BASE
 # GNU
-DARYL_F90 = gfortran
-DARYL_CC  = gcc
+DARYL_F90 = /opt/gcc-4.8.2/bin/gfortran-4.8.2
+DARYL_CC  = /opt/gcc-4.8.2/bin/gcc-4.8.2
 
 DARYL_F90FLAGS = -cpp -O2 -m64 -ffixed-form
 DARYL_CCFLAGS  = -O2 -m64
@@ -49,4 +49,4 @@ COLAMD_LIB   = -L$(COLAMD_PATH)/Lib/ -lcolamd
 CCOLAMD_LIB  = -L$(CCOLAMD_PATH)/Lib/ -lccolamd 
 CAMD_LIB     = -L$(CAMD_PATH)/Lib/ -lcamd
 METIS_LIB    = -L$(METIS_PATH)/ -lmetis
-PARDISO_LIB  = -L$(PARDISO_PATH)/ -lpardiso412-GNU450-X86-64 $(LAPACK_LIB) $(BLAS_LIB) -fopenmp -lpthread -lm
+PARDISO_LIB  = -L$(PARDISO_PATH)/ -lpardiso $(LAPACK_LIB) $(BLAS_LIB) -lgomp -lpthread -lm -lgfortran

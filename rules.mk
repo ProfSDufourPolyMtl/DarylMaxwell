@@ -2,11 +2,11 @@
 
 # Utiliser la version de Pardiso fournie dans la librairie MKL d'Intel. 
 # Il faut posseder un license proprietaire : http://software.intel.com/en-us/intel-compilers
-PARDISO_MKL = 1
+PARDISO_MKL = 0
 
 # Utiliser la version de Pardiso fournie sur le site du projet Pardiso. 
 # Il faut s'inscrire pour obtenir une license node-lock pour 1 an : http://www.pardiso-project.org/
-PARDISO_PRJ = 0
+PARDISO_PRJ = 1
 
 # Compilation des methodes projetees. (non incluses dans la version Maxwell)
 PROJ_KRYLOV = 0

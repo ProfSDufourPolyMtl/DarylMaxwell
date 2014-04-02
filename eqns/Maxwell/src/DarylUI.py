@@ -156,6 +156,12 @@ class DarylDisplay:
                         self.PrintB = '.true.'
                 else:
                         self.PrintB = '.false.'
+                        
+	def set_PrintMaterial_event(self, rb, state):
+                if state:
+                        self.PrintMaterial = '.true.'
+                else:
+                        self.PrintMaterial = '.false.'
 			
 	def set_solver_event(self, rb, state):
 		if state:
@@ -292,7 +298,7 @@ class DarylDisplay:
 		self.nbTimeStep     = '10'
 		self.PrintCurlH     = '.false.'
 		self.PrintB         = '.false.'
-		self.Print3         = '.false.'
+		self.PrintMaterial  = '.false.'
 		self.Print4         = '.false.'
 		self.Print5         = '.false.'
 		self.Print6         = '.false.'
@@ -357,7 +363,7 @@ class DarylDisplay:
 		self.nbTimeStep     = dataFile.readline().replace ( "\n", "" )
 		self.PrintCurlH     = dataFile.readline().replace ( "\n", "" )
 		self.PrintB         = dataFile.readline().replace ( "\n", "" )
-		self.Print3         = dataFile.readline().replace ( "\n", "" )
+		self.PrintMaterial  = dataFile.readline().replace ( "\n", "" )
 		self.Print4         = dataFile.readline().replace ( "\n", "" )
 		self.Print5         = dataFile.readline().replace ( "\n", "" )
 		self.Print6         = dataFile.readline().replace ( "\n", "" )
@@ -426,7 +432,7 @@ class DarylDisplay:
 		dataFile.write(self.nbTimeStep.strip()+'\n')
 		dataFile.write(self.PrintCurlH.strip().upper()+'\n') 
 		dataFile.write(self.PrintB.strip().upper()+'\n')     
-		dataFile.write(self.Print3.strip().upper()+'\n')     
+		dataFile.write(self.PrintMaterial.strip().upper()+'\n')     
 		dataFile.write(self.Print4.strip().upper()+'\n')     
 		dataFile.write(self.Print5.strip().upper()+'\n')     
 		dataFile.write(self.Print6.strip().upper()+'\n')     
@@ -759,9 +765,14 @@ class DarylDisplay:
 		on_state_change=self.set_PrintB_event)
 		PrintB=urwid.AttrWrap(PrintB, 'important', 'important')
 		
+		PrintMaterial=urwid.CheckBox("Material", self.PrintMaterial.upper()=='.TRUE.', False,
+		on_state_change=self.set_PrintMaterial_event)
+		PrintMaterial=urwid.AttrWrap(PrintMaterial, 'important', 'important')
+		
 		pile1 = urwid.Pile([PrintCurlH],focus_item=0)
 		pile2 = urwid.Pile([PrintB],focus_item=0)
-		printOption = urwid.Columns([pile1, pile2, Blank], 0, focus_column=0)
+		pile3 = urwid.Pile([PrintMaterial],focus_item=0)
+		printOption = urwid.Columns([pile1, pile2, pile3], 0, focus_column=0)
 		
 		return printOption
 		

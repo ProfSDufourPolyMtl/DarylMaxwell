@@ -434,6 +434,10 @@
          call AddMeshOptional(MXE%MD,'B2',err)
          call AddMeshOptional(MXE%MD,'B3',err)
       endif
+      
+      if(MXE%OptVar(3))then 
+         call AddMeshOptional(MXE%MD,'MATERIAL',err)
+      endif
      
       MXE%INITIALIZED   = .true.     
      
@@ -650,7 +654,8 @@
 ! RECCUPERATION DES INFORMATIONS DE L'ELEMENT E
          call getMeshElNumbr(MXE%MD, e, MXE%elNumbr, err)
          call getMeshElVertex(MXE%MD, e, MXE%elVert, err)
-         call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+!          call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+         call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
          
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
          call BkMat(MXE%elVert, MXE%Bk, jac, err)
@@ -790,7 +795,8 @@
 ! ON VA CHERCHER LA NUMEROTATION LOCALE
       call getMeshElNumbr(MXE%MD,e,MXE%elNumbr, err)
       call getMeshElVertex(MXE%MD,e,MXE%elVert,err)
-      call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+!       call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
+      call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
       
       NBELDOF  = getVarNBELDOF(MXE%ED,'',err)   
 
@@ -1194,9 +1200,9 @@ CONTRAITES DE COURRANTS
 ! STABILISATION NUMERIQUE DU MEMBRE DE DROITE 
 ! EN D'AUTRES TERMES, SI LA COMPOSANTE I DU MEMBRE DE 
 ! DROITE EST PLUS PETITE QUE LE EPSILON MACHINE, C'EST 0.0D0.
-!       do i = 1, nbUnknown
-!          if(ABS(RHS(i)) <= epsilon(1.0d0)) RHS(i)=0.0d0
-!       enddo
+      do i = 1, nbUnknown
+         if(ABS(RHS(i)) <= epsilon(1.0d0)) RHS(i)=0.0d0
+      enddo
       
       err = OK()
       return
@@ -1351,7 +1357,8 @@ CONTRAITES DE COURRANTS
 ! ON VA CHERCHER LA NUMEROTATION LOCALE
             call getMeshElNumbr(MXE%MD,e,MXE%elNumbr, err)
             call getMeshElVertex(MXE%MD,e,MXE%elVert,err)
-            call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)  
+!             call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)  
+            call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
 
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
             call BkMat(MXE%elVert, MXE%Bk, jac, err)
@@ -1531,8 +1538,18 @@ CONTRAITES DE COURRANTS
                
                   write(IOS_SOL, '(E23.16)') ProjVar(i)
                enddo                          
-            endif           
-                          
+            endif    
+            
+! MATERIAUX            
+            if(MXE%OptVar(3))then 
+! PROJECTION            
+               call DLLTSOLVE(4, ProjMat, Coeff, RHS, err)            
+! ECRITURE            
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+            endif                                 
          enddo         
       endif    
 

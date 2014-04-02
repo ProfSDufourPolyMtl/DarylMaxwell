@@ -1045,9 +1045,51 @@
          vertInd(i) = MD%connect(i,e)
       enddo
 
+
       err = OK()
       return
       end subroutine getMeshElVertInd
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine getMeshElPeriodicVertInd(MD, e, vertInd, err)
+      implicit none 
+! ARGUMENT(S)
+      type(MeshData), intent(in)                :: MD
+      integer, intent(in)                       :: e
+      integer, dimension(:), intent(inout)      :: vertInd
+      integer, intent(out)                      :: err
+
+! VARIABLE(S)
+      integer                                   :: nbElVert
+      integer                                   :: i
+
+! VERIFICATION
+      if(.not. MD%INITIALIZED)then
+         vertInd(:) = 0
+
+         err = FAILURE()
+         call WriteErrMessage(err,'getMeshElVertInd')
+         return
+      endif
+
+! INITIALISATION
+      nbElVert = getElNbVert(MD%ED, err)
+
+! PASSAGE DES COORDONNEES DES SOMMETS DE L'ELEMENT e
+      if(MD%isPeriodic)then 
+         do i = 1, nbElVert
+            vertInd(i) = MD%MergedNode(MD%connect(i,e))
+         enddo
+      else
+         do i = 1, nbElVert
+            vertInd(i) = MD%connect(i,e)
+         enddo
+      endif
+
+      err = OK()
+      return
+      end subroutine getMeshElPeriodicVertInd         
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -4506,7 +4548,8 @@
      &   ,MD%nbIntDNode
       
       do i = 1, MD%nbNode
-         write(IOS_COORD,'(E23.16,1x,E23.16,1x,E23.16)') MD%Coord(1:3,i) 
+         write(IOS_COORD,'(i0,1x, E23.16,1x,E23.16,1x,E23.16)') 
+     &   MD%MergedNode(i), MD%Coord(1:3,i) 
       enddo
       
       close(IOS_COORD)
