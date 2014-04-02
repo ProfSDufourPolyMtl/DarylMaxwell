@@ -1542,8 +1542,6 @@ CONTRAITES DE COURRANTS
             
 ! MATERIAUX            
             if(MXE%OptVar(3))then 
-! PROJECTION            
-               call DLLTSOLVE(4, ProjMat, Coeff, RHS, err)            
 ! ECRITURE            
                write(IOS_SOL, '(E23.16)') 1.0d0*elTag
                write(IOS_SOL, '(E23.16)') 1.0d0*elTag
