@@ -1433,7 +1433,7 @@ int ReadCoordFile(sol *solution, char const *CoordFile)
    solution->Renum = (int *) calloc(solution->NbNode,sizeof(int));
    if(solution->Renum == NULL) return EXIT_FAILURE;
    
-// Test de lecture c'est incertain comme test...
+// Test de lecture c'est incertain comme test, mais c'est temporaire.
    fgetpos (fin, &bkp);
    err = fscanf(fin, "%i", &idum); 
    fsetpos (fin, &bkp);
