@@ -434,6 +434,10 @@
          call AddMeshOptional(MXE%MD,'B2',err)
          call AddMeshOptional(MXE%MD,'B3',err)
       endif
+      
+      if(MXE%OptVar(3))then 
+         call AddMeshOptional(MXE%MD,'MATERIAL',err)
+      endif
      
       MXE%INITIALIZED   = .true.     
      
@@ -949,10 +953,10 @@
       if(MXE%mixed)then
          call VectMixedH
      &   (
-     &   MXE%RW, MXE%ED, MXE%H, MXE%BkPsiH, MXE%Hk, MXE%nbPsiH, MXE%L, 
-     &   MXE%BkGradPhiL, MXE%nbPhiL, MXE%muk, MXE%dmuk,  MXE%nbQuad3D,  
-     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
-     &   MXE%elRHS, err
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(3), MXE%H, MXE%BkPsiH, MXE%Hk, 
+     &   MXE%nbPsiH, MXE%L, MXE%BkGradPhiL, MXE%nbPhiL, MXE%muk, 
+     &   MXE%dmuk,  MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, buildMat, 
+     &   diff, MXE%elMat, MXE%elRHS, err
      &   )
       endif
       
@@ -1368,6 +1372,7 @@ CONTRAITES DE COURRANTS
 ! L'ORIENTATION DES ARRETES
                MXE%elEdgeSign(1:MXE%elNbEdge) = 
      &         EdgeVectSign(MXE%ED,MXE%elVertInd)
+     
 ! LES COEFFICIENTS 
                call getElVarCoef(MXE%ED,'H',MXE%elNumbr,SOL,MXE%H,err)
 
@@ -1533,8 +1538,16 @@ CONTRAITES DE COURRANTS
                
                   write(IOS_SOL, '(E23.16)') ProjVar(i)
                enddo                          
-            endif           
-                          
+            endif    
+            
+! MATERIAUX            
+            if(MXE%OptVar(3))then 
+! ECRITURE            
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+            endif                                 
          enddo         
       endif    
 

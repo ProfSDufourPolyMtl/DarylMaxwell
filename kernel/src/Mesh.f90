@@ -4109,6 +4109,10 @@
       integer                                   :: nbElVert
       double precision, dimension(3,8)          :: vertex
       double precision                          :: jac
+      
+! PARAMETRE
+      double precision, parameter               :: MINJAC = 1.0D-16  
+
 
 ! ALLOCALION
 ! RECCUPERATION DU NOMBRE DE SOMMETS D'UN ELEMENT
@@ -4124,7 +4128,7 @@
 
 ! VERIFICATION
 ! TETRA DEGENERE
-         if(abs(jac) <= epsilon(1.0d0)) then
+         if(abs(jac) <= MINJAC) then
             err = DOMAIN_ERR()
             call WriteErrMessage(err,'JacobianVerify')
             return

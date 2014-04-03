@@ -580,7 +580,7 @@
          return
       endif
          
-! ! REMISE A L'ECHELLE
+! REMISE A L'ECHELLE
       call ComputeRescale(A, LS, RS, err)
       call Rescale(A, LS, RS, err)
       call DXDIVY(ARowDim,b,LS)
