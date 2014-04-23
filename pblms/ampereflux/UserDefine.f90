@@ -123,7 +123,7 @@
 
 ! CORPS DE LA FONCTION
       if(tag == 12 ) then 
-         Current = CST_Pi*(0.01d0)**2.0d0
+         Current = 2.0d-2*CST_Pi!*(0.01d0)**2.0d0
          N = (/0.0d0, 0.0d0, 1.0d0/)
          flag = 1
       endif  

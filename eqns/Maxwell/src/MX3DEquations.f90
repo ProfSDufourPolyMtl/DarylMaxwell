@@ -1808,7 +1808,8 @@ CONTRAITES DE COURRANTS
       
       if(.not. RESTART)then   
 ! IMPOSITION DES CONDITIONS FRONTIERES
-         call MXEBoundaryCondition(MXE, 0.0d0, SOL(1)%DP, err)
+         t(1)  = 0.0d0
+         call MXEBoundaryCondition(MXE, t(1), SOL(1)%DP, err)
          if(err /= 0) then
             err = FAILURE()
             message = 'SetInitialSolution'
@@ -1816,11 +1817,10 @@ CONTRAITES DE COURRANTS
             return
          endif
          
-         nbDOF = getMeshNbDOF(MXE%MD,err)
-         t(1)  = -dt
+         t(1)  = -dt       
          do i = 2, MAXNBSOL
-            call DCOPY(nbDOF, SOL(1)%DP, 1, SOL(i)%DP, 1)
             t(i) = t(i-1) - dt
+            call MXEBoundaryCondition(MXE, t(i-1), SOL(i)%DP, err)
          enddo
       endif      
            

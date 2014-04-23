@@ -115,7 +115,7 @@
       
 ! APPROXIMATION DE LA DERIVEE
       logical                                   :: diffApp     = .false.
-      integer                                   :: diffAppStep = 3
+      integer                                   :: diffAppStep = 5
            
 
 ! GESTION D'INITIALISATION

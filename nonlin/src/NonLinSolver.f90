@@ -1494,9 +1494,9 @@
             if(.not. restart)then 
                NLS%timeStep = NLS%timeStep + 1
                time         = getTime(NLS%TSD, err)
-               call DCOPY(NLS%nbUnknown,NLS%SOL(1)%DP,1,NLS%SOL(2)%DP,1)
+               call DCOPY(NLS%nbDOF,NLS%SOL(1)%DP,1,NLS%SOL(2)%DP,1)
             else
-               call DCOPY(NLS%nbUnknown,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
+               call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
             end if
 
             err = OK()
@@ -1518,7 +1518,7 @@
             call NLSTimeStepUpdate(NLS, restart, NewtonFailure, err)
 
 ! REINITIALISATION DE LA SOLUTION 
-            call DCOPY(NLS%nbUnknown,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
+            call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
          else
 ! ECRITURE DE LA SOLUTION ERRONEE
             call NLSWriteSolution(NLS, './sol/error', err)
