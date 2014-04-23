@@ -13,6 +13,10 @@
 *.so
 *.mod
 
+# Fichiers de configuration#
+############################
+*.inc
+
 # Fichiers d'execution #
 ########################
 *.log 
