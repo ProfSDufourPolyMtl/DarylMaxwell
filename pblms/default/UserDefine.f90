@@ -197,6 +197,26 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
+      subroutine DDirichlet(var, tag, x, t, flag, VD)
+      implicit none 
+! ARGUMENT(S)
+      character(len=*)                          :: var
+      integer                                   :: tag
+      double precision, dimension(3)            :: x
+      double precision                          :: t
+      integer                                   :: flag
+      double precision, dimension(3)            :: VD
+
+! INITIALISATION DES FLAGS
+      flag = 0
+      VD   = 0.0d0
+      
+
+      return
+      end subroutine DDirichlet     
+!======================================================================!
+!                                                                      !
+!======================================================================!
       subroutine NodalInitialSolution(var,x,NIS)
       implicit none 
 ! ARGUMENT(S)
