@@ -89,8 +89,8 @@
 !======================================================================!
       subroutine VectMassH
      &  (
-     &  RW, ED, A, dHdt, PsiH, DHkDt, nbPsiH, Cj, muk, dmuk, nbQuad, 
-     &  weight, jac, buildMat, diff, elMat, elRHS, err
+     &  RW, ED, A, dHdt, PsiH, DHkDt, nbPsiH, Cj, muk, dmuk, 
+     &  nbQuad, weight, jac, buildMat, diff, elMat, elRHS, err
      &  )
       implicit none 
 ! ARGUMENT(S)
@@ -147,7 +147,7 @@
 
 ! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
          elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)*dHdt(n)
-      enddo 
+      enddo
       
 ! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
       call VectDMassH

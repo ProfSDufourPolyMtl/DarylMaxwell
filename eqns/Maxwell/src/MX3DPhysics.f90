@@ -29,7 +29,7 @@
 ! DENSITE DE CHARGE
       type(PhysicalQuantity), dimension(:), pointer   :: rho   => NULL()
 
-! PERMITIVITE  
+! PERMITTIVITE  
       type(PhysicalQuantity), dimension(:), pointer   :: eps   => NULL()
 
 ! GESTION D'INITIALISATION 
@@ -196,8 +196,10 @@
          return
       endif
       
-! EVALUATION DE LA VISCOSITE 
+! EVALUATION DE LA PERMEABILITE      
       select case(trim(PD%mu(material)%PQType))
+
+! MU CONSTANT ISOTROPE      
       case('CONSTANT')
          do k = 1, n
             muk(1,1,k) = PD%mu(material)%PQParam(1)
@@ -213,7 +215,25 @@
             muk(3,3,k) = PD%mu(material)%PQParam(1)          
          enddo
          err = OK()
-         
+
+! MU CONSTANT ANISOTROPE
+      case('ANISOTROPE')
+         do k = 1, n
+            muk(1,1,k) = PD%mu(material)%PQParam(1)
+            muk(2,1,k) = 0.0d0
+            muk(3,1,k) = 0.0d0
+            
+            muk(1,2,k) = 0.0d0
+            muk(2,2,k) = PD%mu(material)%PQParam(2)
+            muk(3,2,k) = 0.0d0            
+            
+            muk(1,3,k) = 0.0d0
+            muk(2,3,k) = 0.0d0
+            muk(3,3,k) = PD%mu(material)%PQParam(3)          
+         enddo
+         err = OK()
+
+! MU SUIVANT UNE LOI NORMALE
       case('NORMAL')
          mu0    = PD%mu(material)%PQParam(1)
          muMax  = PD%mu(material)%PQParam(2)
@@ -221,7 +241,7 @@
          stddev = PD%mu(material)%PQParam(4)
          
          call NormalMu(PD, n, mu0, muMax, mean, stddev, Hk, muk, err)
-         
+
       case default
          muk(1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
@@ -237,12 +257,12 @@
       subroutine MXGradPermeability(PD, material, n, Hk, Gradmuk, err)
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
-      integer, intent(in)                             :: material
-      integer, intent(in)                             :: n
-      double precision, dimension(:,:), intent(in)    :: Hk
+      type(MXPhysicsData), intent(inout)                :: PD
+      integer, intent(in)                               :: material
+      integer, intent(in)                               :: n
+      double precision, dimension(:,:), intent(in)      :: Hk
       double precision, dimension(:,:,:,:), intent(out) :: Gradmuk
-      integer, intent(out)                            :: err
+      integer, intent(out)                              :: err
 
 ! VARIABLE(S)
       integer                                   :: k   
@@ -264,20 +284,28 @@
          return
       endif
       
-! EVALUATION DE LA VISCOSITE 
+! EVALUATION DE LA DERIVEE DE LA PERMEABILITE 
       select case(trim(PD%mu(material)%PQType))
+
+! MU CONSTANT ISOTROPE
       case('CONSTANT')
          Gradmuk(1:3,1:3,1:3,1:n) = 0.0d0
          err = OK()
+
+! MU CONSTANT ANISOTROPE
+      case('ANISOTROPE')
+         Gradmuk(1:3,1:3,1:3,1:n) = 0.0d0
+         err = OK()
          
-      case('NORMAL')
+! MU SUIVANT UNE LOI NORMALE
+      case('NORMAL')  
          mu0    = PD%mu(material)%PQParam(1)
          muMax  = PD%mu(material)%PQParam(2)
          mean   = PD%mu(material)%PQParam(3)
          stddev = PD%mu(material)%PQParam(4)
          
          call GradNormalMu(PD,n,mu0,muMax,mean,stddev,Hk,Gradmuk,err)
-         
+
       case default
          Gradmuk(1:3,1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
@@ -304,6 +332,7 @@
       integer, intent(out)                               :: err
       
 ! VARIABLE(S)
+      integer                                   :: k   
       double precision                          :: mu0
       double precision                          :: muMax
       double precision                          :: mean
@@ -322,12 +351,20 @@
          return
       endif
 
-! EVALUATION DE LA VISCOSITE
+! EVALUATION DE LA PERMEABILITE
       select case(trim(PD%mu(material)%PQType))
+
+! MU CONSTANT ISOTROPE
       case('CONSTANT')
          dmuk(1:m,1:3,1:3,1:n) = 0.0d0
          err = OK()
-         
+
+! MU CONSTANT ANISOTROPE
+      case('ANISOTROPE')
+         dmuk(1:m,1:3,1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU SUIVANT UNE LOI NORMALE
       case('NORMAL')
          mu0    = PD%mu(material)%PQParam(1)
          muMax  = PD%mu(material)%PQParam(2)
@@ -384,12 +421,20 @@
          return
       endif
       
-! EVALUATION DE LA VISCOSITE 
+! EVALUATION DE LA PERMEABILITE
       select case(trim(PD%mu(material)%PQType))
+
+! MU CONSTANT ISOTROPE
       case('CONSTANT')
          DGradmuk(1:3,1:m,1:3,1:3,1:n) = 0.0d0
          err = OK()
          
+! MU CONSTANT ANISOTROPE
+      case('ANISOTROPE')
+         DGradmuk(1:3,1:m,1:3,1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU SUIVANT UNE LOI NORMALE
       case('NORMAL')
          mu0    = PD%mu(material)%PQParam(1)
          muMax  = PD%mu(material)%PQParam(2)
@@ -398,9 +443,9 @@
          
          call DGradNormalMu
      &   (
-     &   PD, n, mu0, muMax, mean, stddev, HVI, Hk, DGradmuk, err
+     &   PD, n, mu0, muMax, mean, stddev, HVI, Hk, dGradmuk, err
      &   )
-         
+
       case default
          DGradmuk(1:3,1:m,1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
@@ -410,6 +455,77 @@
 
       return
       end subroutine MXDGradPermeability      
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine MXFluxDensity(PD, material, n, Hk, ChampBk, err)
+      implicit none 
+! ARGUMENTS
+      type(MXPhysicsData), intent(inout)              :: PD
+      integer, intent(in)                             :: material
+      integer, intent(in)                             :: n
+      double precision, dimension(:,:), intent(in)    :: Hk
+      double precision, dimension(:,:), intent(out)   :: ChampBk
+      integer, intent(out)                            :: err
+
+! VARIABLE(S)
+      integer                                   :: k
+      double precision                          :: mu
+      double precision                          :: mu0
+      double precision                          :: muMax
+      double precision                          :: mean
+      double precision                          :: stddev
+
+! VERIFICATION
+      if(.not. PD%INITIALIZED)then
+         err = FAILURE()
+         call WriteErrMessage(err, 'Permeability')
+         return
+      endif
+      
+! EVALUATION DE LA DENSITE DE FLUX MAGNETIQUE
+      select case(trim(PD%mu(material)%PQType))
+
+! MU CONSTANT ISOTROPE
+      case('CONSTANT')
+         mu = PD%mu(material)%PQParam(1)
+         do k = 1, n
+            ChampBk(1,k) = mu*Hk(1,k)
+            ChampBk(2,k) = mu*Hk(2,k)
+            ChampBk(3,k) = mu*Hk(3,k)
+         enddo
+         err = OK()
+         
+! MU CONSTANT ANISOTROPE
+      case('ANISOTROPE')
+         do k = 1, n
+            ChampBk(1,k) = PD%mu(material)%PQParam(1)*Hk(1,k)
+            ChampBk(2,k) = PD%mu(material)%PQParam(2)*Hk(2,k)
+            ChampBk(3,k) = PD%mu(material)%PQParam(3)*Hk(3,k)
+         enddo
+         err = OK()
+
+! MU SUIVANT UNE LOI NORMALE
+      case('NORMAL')
+         mu0      = PD%mu(material)%PQParam(1)
+         muMax    = PD%mu(material)%PQParam(2)
+         mean     = PD%mu(material)%PQParam(3)
+         stddev   = PD%mu(material)%PQParam(4)
+
+      call NormalB
+     &   (
+     &   PD, n, mu0, muMax, mean, stddev, Hk, ChampBk, err
+     &   )
+         
+      case default
+         ChampBk(1:3,1:n) = 0.0d0
+         err = INVALID_ARG_ERR()
+         call WriteErrMessage(err, 'Permeability')
+        return
+      end select
+         
+
+      end subroutine MXFluxDensity
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -444,8 +560,10 @@
          return
       endif
 
-! EVALUATION DE LA VISCOSITE 
+! EVALUATION DE LA RESISTIVITE
       select case(trim(PD%rho(material)%PQType))
+
+! RHO CONSTANT
       case('CONSTANT')
          do k = 1, n
             rhok(1,1,k) = PD%rho(material)%PQParam(1)
@@ -462,6 +580,7 @@
          enddo
          err = OK()
          
+! RHO SUIVANT UNE LOI DE PUISSANCE
       case('POWERLAW')
          E0     = PD%rho(material)%PQParam(1)
          Jc     = PD%rho(material)%PQParam(2)
@@ -522,12 +641,15 @@
          return
       endif
 
-! EVALUATION DE LA VISCOSITE
+! EVALUATION DE LA RESISTIVITE
       select case(trim(PD%rho(material)%PQType))
+
+! RHO CONSTANT
       case('CONSTANT')
          drhok(1:m,1:3,1:3,1:n) = 0.0d0
          err = OK()
          
+! RHO SUIVANT UNE LOI DE PUISSANCE
       case('POWERLAW')
          E0     = PD%rho(material)%PQParam(1)
          Jc     = PD%rho(material)%PQParam(2)
@@ -552,7 +674,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXPermitivity(PD, material, n, epsk, err)
+      subroutine MXPermittivity(PD, material, n, epsk, err)
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
@@ -567,7 +689,7 @@
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
          err = FAILURE()
-         call WriteErrMessage(err, 'Permitivity')
+         call WriteErrMessage(err, 'Permittivity')
          return
       endif
       
@@ -577,7 +699,7 @@
          return
       endif
 
-! EVALUATION DE LA VISCOSITE 
+! EVALUATION DE LA PERMITTIVITE
       select case(trim(PD%eps(material)%PQType))
       case('CONSTANT')
          do k = 1, n
@@ -598,16 +720,16 @@
       case default
          epsk(1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
-         call WriteErrMessage(err, 'Permitivity')
+         call WriteErrMessage(err, 'Permittivity')
         return
       end select
 
       return
-      end subroutine MXPermitivity
+      end subroutine MXPermittivity
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXDPermitivity(PD, material, m, n, depsk, dU, err)
+      subroutine MXDPermittivity(PD, material, m, n, depsk, dU, err)
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
@@ -621,7 +743,7 @@
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
          err = FAILURE()
-         call WriteErrMessage(err, 'DPermitivity')
+         call WriteErrMessage(err, 'DPermittivity')
          return
       endif
 
@@ -631,7 +753,7 @@
          return
       endif
 
-! EVALUATION DE LA VISCOSITE
+! EVALUATION DE LA PERMITTIVITE
       select case(trim(PD%eps(material)%PQType))
       case('CONSTANT')
          depsk(1:m,1:3,1:3,1:n) = 0.0d0
@@ -640,12 +762,12 @@
       case default 
          depsk(1:m,1:3,1:3,1:n) = 0.0d0
          err  = INVALID_ARG_ERR()
-         call WriteErrMessage(err, 'DPermitivity')
+         call WriteErrMessage(err, 'DPermittivity')
          return
       end select
 
       return
-      end subroutine MXDPermitivity
+      end subroutine MXDPermittivity
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -672,7 +794,7 @@
       double precision                          :: rho
       double precision                          :: CurlHNorm
 
-! CALCUL DE LA VISCOSITE SELON LA LOI DE PUISSANCE
+! CALCUL DE LA RESISTIVITE SELON LA LOI DE PUISSANCE
       do k = 1, n
          CurlHNorm = NORM2(CurlHk(1:3,k))
          rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
@@ -1005,7 +1127,56 @@
 
       err = OK()
       return
-      end subroutine DGradNormalMu       
+      end subroutine DGradNormalMu   
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine NormalB
+     &   (
+     &   PD, n, mu0, muMax, mean, stddev, Hk, ChampBk, err
+     &   )
+      implicit none 
+! ARGUMENTS
+      type(MXPhysicsData), intent(inout)              :: PD
+      integer, intent(in)                             :: n
+      double precision, intent(in)                    :: mu0
+      double precision, intent(in)                    :: muMax
+      double precision, intent(in)                    :: mean
+      double precision, intent(in)                    :: stddev      
+      double precision, dimension(:,:), intent(in)    :: Hk
+      double precision, dimension(:,:), intent(out)   :: champBk
+      integer, intent(out)                            :: err
+      
+
+! VARIABLE(S)
+      integer                                   :: k
+      double precision                          :: chi
+      double precision                          :: nrm2H
+
+! INITIALISATION
+
+! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE
+ 
+         do k = 1, n
+            
+            nrm2H = NORM2(Hk(1:3,k));
+            
+            if(nrm2H < epsilon(1.0d0))then
+               ChampBk(1:3,k) = 0.0d0
+            else
+
+               chi   = sqrt(CST_PI/2.0d0)*stddev*(muMax-1.0d0)*
+     &               ERF((nrm2H-mean)/(sqrt(2.0d0)*stddev))/nrm2H
+
+            ChampBk(1,k) = mu0*( 1.0d0 + chi )*Hk(1,k)
+            ChampBk(2,k) = mu0*( 1.0d0 + chi )*Hk(2,k)
+            ChampBk(3,k) = mu0*( 1.0d0 + chi )*Hk(3,k)
+            endif
+         enddo
+
+      err = OK()
+      return
+      end subroutine NormalB      
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -1052,7 +1223,7 @@
       GRADNORMAL = -x*(nrm2x-mu)*NORMAL(x,mu,sigma)/(sigma*sigma*nrm2x)
       
       return 
-      end function GRADNORMAL 
+      end function GRADNORMAL  
 !======================================================================!
 !                                                                      !
 !======================================================================!

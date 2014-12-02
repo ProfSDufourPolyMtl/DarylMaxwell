@@ -593,7 +593,7 @@
       NLS%maxTol         = maxTol
       NLS%maxPicard      = maxPicard
       NLS%maxNewton      = maxNewton
-      NLS%SolTol          = SolTol
+      NLS%SolTol         = SolTol
       NLS%resTol         = resTol
       NLS%EndTime        = maxTimeStep*dt
       NLS%maxTimeStep    = maxTimeStep + 1

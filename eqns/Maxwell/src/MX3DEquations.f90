@@ -61,9 +61,10 @@
 ! IMPRESSION      
 !       logical, dimension(12)                    :: OptVar       =.false.      
 
-! ! APPROCHE WORKSPACE (IL FAUT EVITER DE FAIE (:) ET FAIRE (N:M))
+! ! APPROCHE WORKSPACE (IL FAUT EVITER DE FAIRE (:) ET FAIRE (N:M))
 ! ! PHYSIQUE   
-      double precision,dimension(:,:,:), pointer   :: muk       =>NULL()     
+      double precision,dimension(:,:,:), pointer   :: muk       =>NULL()
+      double precision,dimension(:,:), pointer     :: champBk   =>NULL()   
       double precision,dimension(:,:,:), pointer   :: rhok      =>NULL()       
       double precision,dimension(:,:,:), pointer   :: epsk      =>NULL()
       double precision,dimension(:,:,:,:), pointer :: dmuk      =>NULL() 
@@ -326,12 +327,13 @@
       
 ! ALLOCATION 
       allocate(MXE%muk(3,3,MAXQUAD),stat=err)
+      if(err==0) allocate(MXE%champBk(3,MAXQUAD),stat=err)               
       if(err==0) allocate(MXE%rhok(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%epsk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%dmuk(MAXNBELDOF,3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%drhok(MAXNBELDOF,3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%depsk(MAXNBELDOF,3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%gradmuk(MAXNBELDOF,3,3,MAXQUAD),stat=err)
+      if(err==0) allocate(MXE%gradmuk(3,3,3,MAXQUAD),stat=err)               
       if(err==0) 
      &      allocate(MXE%dgradmuk(3,MAXNBELDOF,3,3,MAXQUAD),stat=err)
       
@@ -399,7 +401,7 @@
       MXE%elNbEdge = getElNbEdge(MXE%ED,err)
       MXE%NBELDOF  = getVarNBELDOF(MXE%ED,'',err)
           
-! INITIALISATION DES INTERPOLANTs
+! INITIALISATION DES INTERPOLANTS
       if(getVarDOF(MXE%ED,'H',err) > 0)then 
          HPsiType = getVarInterpType(MXE%ED,'H',err)      
          call newVI(MXE%HVI, MXE%Quad3D, MXE%nbQuad3D, HPsiType, err)
@@ -444,7 +446,7 @@
       err = OK()
       return
       end subroutine MXEInitialize
- !======================================================================!
+!======================================================================!
 !                                                                      !
 !======================================================================!
       logical function isMXEInitialize(MXE)
@@ -463,7 +465,6 @@
 ! ARGUMENT(S)
       type(MXEData), intent(inout)              :: MXE
       integer, intent(out)                      :: err
-
 
 ! VERIFICATION
       if(.not. MXE%INITIALIZED)then
@@ -498,10 +499,11 @@
 
 ! DESALLOCATION 
       deallocate(MXE%muk)
+      deallocate(MXE%champBk)                                            
       deallocate(MXE%rhok)
       deallocate(MXE%epsk)
       deallocate(MXE%dmuk)
-      deallocate(MXE%gradmuk)
+      deallocate(MXE%gradmuk)                                        
       deallocate(MXE%dgradmuk)
       deallocate(MXE%drhok)
       deallocate(MXE%depsk)   
@@ -520,12 +522,13 @@
       deallocate(MXE%elRHS)
       
       nullify(MXE%muk)
+      nullify(MXE%champBk)                                               
       nullify(MXE%rhok)
       nullify(MXE%epsk)
       nullify(MXE%dmuk)
       nullify(MXE%drhok)
       nullify(MXE%depsk)  
-      nullify(MXE%gradmuk)
+      nullify(MXE%gradmuk)                                              
       nullify(MXE%dgradmuk)
       nullify(MXE%H)
       nullify(MXE%Hk)
@@ -614,7 +617,6 @@
 ! GLOBALE.
 
 ! RECCUPERATION DE DONNEES DU MAILLAGE
-!       nbUnknown  = getMeshVarNbUnknown(MXE%MD,'',err)
       AMatDim    = getColDim(AMat)
       INbNode    = getMeshVarNbDOF(MXE%MD, 'I', err)
       INbData    = GetMeshCurrentNbData(MXE%MD)
@@ -659,7 +661,7 @@
          
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
          call BkMat(MXE%elVert, MXE%Bk, jac, err)
-! PREPARATION DE L'INTEGRATIONO
+! PREPARATION DE L'INTEGRATION
          tetraVert = MXE%elVert(1:3,1:4)
          AreaJac   = AreaJacobian(triaVert)
 
@@ -795,7 +797,6 @@
 ! ON VA CHERCHER LA NUMEROTATION LOCALE
       call getMeshElNumbr(MXE%MD,e,MXE%elNumbr, err)
       call getMeshElVertex(MXE%MD,e,MXE%elVert,err)
-!       call getMeshElVertInd(MXE%MD,e,MXE%elVertInd,err)
       call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
       
       NBELDOF  = getVarNBELDOF(MXE%ED,'',err)   
@@ -825,11 +826,11 @@
          
 ! TRANSFORMATION DES INTERPOLANTS
          call evalBkVI(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
-!       call evalBkVIGrad(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
+!         call evalBkVIGrad(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
          call evalBkVICurl(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
 
          call getBkVI(MXE%HVI, MXE%BkPsiH, err)
-!       call getBkVIGrad(MXE%HVI, MXE%BkGradPsiH, err)
+!         call getBkVIGrad(MXE%HVI, MXE%BkGradPsiH, err)
          call getBkVICurl(MXE%HVI, MXE%BkCurlPsiH, err)
 
          MXE%nbPsiH = getNbVI(MXE%HVI)
@@ -874,13 +875,13 @@
       call MXPermeability
      &     (
      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
-     &     )
+     &     )                                                        
       
       call MXGradPermeability
      &     (
      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
-     &     )
-     
+     &     )                                                     
+
       call MXResistivity
      &     (
      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%CurlHk, MXE%rhok, err
@@ -896,7 +897,7 @@
          call MXDGradPermeability
      &   (
      &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
-     &   MXE%dGradmuk, MXE%dU, err
+     &   MXE%dgradmuk, MXE%dU, err
      &   )
      
          call MXDResistivity
@@ -973,8 +974,8 @@
       if(MXE%unsteady) then
          call VectMassH
      &   (
-     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1),  MXE%dHdt, MXE%BkPsiH, 
-     &   MXE%dHkdt, MXE%nbPsiH, dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D, 
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1), MXE%dHdt, MXE%BkPsiH, 
+     &   MXE%dHkdt, MXE%nbPsiH, dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D,
      &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
      &   MXE%elRHS, err
      &   )   
@@ -1186,7 +1187,7 @@
          endif
       endif
 
-CONTRAITES DE COURRANTS
+   ! CONTRAINTE DE COURANTS
       if(isCurrent(MXE%MD))then
          select case(trim(MXE%problem))
          case ('VECT_EDDY_CURRENT')
@@ -1196,13 +1197,6 @@ CONTRAITES DE COURRANTS
      &      )
          end select
       endif
-
-! STABILISATION NUMERIQUE DU MEMBRE DE DROITE 
-! EN D'AUTRES TERMES, SI LA COMPOSANTE I DU MEMBRE DE 
-! DROITE EST PLUS PETITE QUE LE EPSILON MACHINE, C'EST 0.0D0.
-!       do i = 1, nbUnknown
-!          if(ABS(RHS(i)) <= epsilon(1.0d0)) RHS(i)=0.0d0
-!       enddo
       
       err = OK()
       return
@@ -1352,7 +1346,7 @@ CONTRAITES DE COURRANTS
          elNbVert  = getElNbVert(MXE%ED,err)
          nbElement = getMeshNbElement(MXE%MD, err)
 
-! BOUCLE SUR LES /L/MENTS
+! BOUCLE SUR LES ELEMENTS
          do e = 1, nbElement
 ! ON VA CHERCHER LA NUMEROTATION LOCALE
             call getMeshElNumbr(MXE%MD,e,MXE%elNumbr, err)
@@ -1379,9 +1373,6 @@ CONTRAITES DE COURRANTS
 ! TRANSFORMATION DES INTERPOLANTS
                call evalBkVI(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
                call evalBkVICurl(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
-
-!                call getBkVI(MXE%HVI, MXE%BkPsiH, err)
-!                call getBkVICurl(MXE%HVI, MXE%BkCurlPsiH, err)
 
                MXE%nbPsiH = getNbVI(MXE%HVI)
 
@@ -1462,20 +1453,17 @@ CONTRAITES DE COURRANTS
             
 ! LA DENSITE DE FLUX MAGNETIQUE
             if(MXE%OptVar(2))then 
-            
-               call MXPermeability
+               call MXFluxDensity
      &         (
-     &         MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
+     &         MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%champBk, err
      &         )
+
 ! COMPOSANTE 1            
 ! INTEGRATION
                RHS = 0.0d0
                do k = 1,MXE%nbQuad3D
                   RHS(1:4) = RHS(1:4) 
-     &          + (MXE%Muk(1,1,k)*MXE%Hk(1,k)
-     &          +  MXE%Muk(1,2,k)*MXE%Hk(2,k)
-     &          +  MXE%Muk(1,3,k)*MXE%Hk(3,k))
-     &          *  Psi(1:4,k)*MXE%Weight3D(k)
+     &          + MXE%champBk(1,k)*Psi(1:4,k)*MXE%Weight3D(k)
                enddo
             
 ! PROJECTION            
@@ -1496,10 +1484,7 @@ CONTRAITES DE COURRANTS
                RHS = 0.0d0
                do k = 1,MXE%nbQuad3D
                   RHS(1:4) = RHS(1:4) 
-     &          + (MXE%Muk(2,1,k)*MXE%Hk(1,k)
-     &          +  MXE%Muk(2,2,k)*MXE%Hk(2,k)
-     &          +  MXE%Muk(2,3,k)*MXE%Hk(3,k))
-     &          *  Psi(1:4,k)*MXE%Weight3D(k)
+     &          + MXE%champBk(2,k)*Psi(1:4,k)*MXE%Weight3D(k)
                enddo
             
 ! PROJECTION            
@@ -1520,10 +1505,7 @@ CONTRAITES DE COURRANTS
                RHS = 0.0d0
               do k = 1,MXE%nbQuad3D
                   RHS(1:4) = RHS(1:4) 
-     &          + (MXE%Muk(3,1,k)*MXE%Hk(1,k)
-     &          +  MXE%Muk(3,2,k)*MXE%Hk(2,k)
-     &          +  MXE%Muk(3,3,k)*MXE%Hk(3,k))
-     &          *  Psi(1:4,k)*MXE%Weight3D(k)
+     &          + MXE%champBk(3,k)*Psi(1:4,k)*MXE%Weight3D(k)
                enddo
             
 ! PROJECTION            
