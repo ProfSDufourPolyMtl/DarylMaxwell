@@ -534,27 +534,7 @@
       i = getMeshNbElTag(NLS%MD,err)      
       call MXPhysicsInitialize(NLS%MXPD, i, err)
       if(err /= 0) stop          
-
-! MODULE D'ELECTRO-MAGNETISME 
-         write(IOS_STDOUT,'(a)') 
-     &   "|    - Electro-magnetisme                                   |" 
-      
-         allocate(NLS%MXE, stat=err)
-         if(err /= 0)then
-            err = MEMORY_ERR()
-            message = 'memoire insuffisante'
-            call WriteErrMessage(err, from, message)
-            return
-         endif
-
-         call MXEInitialize
-     &   (
-     &   NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD, NLS%QD, 
-     &   problem, du, precdeg, unsteady, MXmixed, MXregularized,  
-     &   MXeps, MXOptVar, ProjDim, err
-     &   )
-         if(err /= 0) stop
-         
+       
 ! MODULE D'INTEGRATION EN TEMPS
          write(IOS_STDOUT,'(a)') 
      &   "|    - Integration en temps                                 |"
@@ -573,7 +553,28 @@
      &   NLS%TSD, TimeScheme, order, adapt, WithRestart, dt, ratio0, 
      &   dtRtol, dtAtol, idum, err
      &   )          
-         if(err /= 0) stop             
+         if(err /= 0) stop 
+
+! MODULE D'ELECTRO-MAGNETISME 
+         write(IOS_STDOUT,'(a)') 
+     &   "|    - Electro-magnetisme                                   |" 
+      
+         allocate(NLS%MXE, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
+
+         call MXEInitialize
+     &   (
+     &   NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD, NLS%QD, problem, du,
+     &   precdeg, unsteady, MXmixed, MXregularized, MXeps, MXOptVar,
+     &   ProjDim, err
+     &   )
+         if(err /= 0) stop
+                     
 #endif         
       end select
      
@@ -1221,6 +1222,9 @@
             call cpu_time(time=tf)
             if(IOS_STATISTICS) 
      &      call runtime('Resolution lineaire', ti, tf)
+
+! FACTEUR DE RELAXATION
+!            NLS%dSOL = NLS%dSOL*0.5d0
 
 ! MISE-A-JOUR DE LA SOLUTION
             call NLSSolutionUpdate(NLS,err)

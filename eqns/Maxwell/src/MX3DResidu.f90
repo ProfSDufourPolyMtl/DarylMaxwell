@@ -89,8 +89,8 @@
 !======================================================================!
       subroutine VectMassH
      &  (
-     &  RW, ED, A, dHdt, PsiH, DHkDt, nbPsiH, Cj, muk, dmuk, 
-     &  nbQuad, weight, jac, buildMat, diff, elMat, elRHS, err
+     &  RW, ED, A, dHdt, PsiH, dHkdt, nbPsiH, Cj, muk, dmuk, nbQuad,
+     &  weight, jac, buildMat, diff, elMat, elRHS, err
      &  )
       implicit none 
 ! ARGUMENT(S)
@@ -100,7 +100,7 @@
       double precision, dimension(:), intent(in)      :: dHdt
       double precision, dimension(:,:,:), intent(in)  :: PsiH
       integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:,:), intent(in)    :: DHkDt      
+      double precision, dimension(:,:), intent(in)    :: dHkdt     
       double precision, intent(in)                    :: Cj
       double precision, dimension(:,:,:), intent(in)  :: muk
       double precision, dimension(:,:,:,:)            :: dmuk
@@ -136,7 +136,8 @@
      &      +(muk(3,1,k)*PsiH(n,1,k) + 
      &        muk(3,2,k)*PsiH(n,2,k) + 
      &        muk(3,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,3,k))*weight(k)
-         enddo 
+         enddo
+
          RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
 ! AJOUT A LA MATRICE ELEMENTAIRE
@@ -146,13 +147,14 @@
          endif
 
 ! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
-         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)*dHdt(n)
+         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - 
+     &                     RW%RESIDU(1:nbPsiH)*dHdt(n)
       enddo
       
 ! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
       call VectDMassH
      &  (
-     &  RW, ED, A, PsiH, nbPsiH, DHkDt, dmuk, nbQuad, weight, jac, 
+     &  RW, ED, A, PsiH, nbPsiH, dHkdt, dmuk, nbQuad, weight, jac, 
      &  buildMat, diff, elMat, err
      &  )
 

@@ -14,10 +14,12 @@
       use UserDefineMod
       use ServiceFunctionMod
       use MX3DPhysicsMod
+      use MX3DPreisachMod
       use MX3DResiduMod
       use TypeExtensionMod
-
+      
       implicit none 
+
 !----------------------------------------------------------------------!
 !                 VARIABLES, CONSTANTES ET STRUCTURES                  !
 !----------------------------------------------------------------------!
@@ -39,6 +41,9 @@
 
 ! QUADRATURE
       type(QuadratureData), pointer             :: QD          => NULL()
+
+! PREISACH
+      type(PreisachData), pointer               :: PRD         => NULL()
       
 ! LES RESIDUS
       type(MX3DResiduWorkspace)                 :: RW
@@ -81,7 +86,7 @@
       double precision,dimension(:,:), pointer    :: CurlHk     =>NULL()
                  
       double precision,dimension(:), pointer      :: dHdt       =>NULL()
-      double precision,dimension(:,:), pointer    :: dHkdt      =>NULL()
+      double precision,dimension(:,:), pointer    :: dHkdt      =>NULL()     
 
 ! INTERPOLANT VECTORIEL
       type(VectInterp)                            :: HVI      
@@ -179,7 +184,7 @@
 !======================================================================!
       subroutine MXEInitialize
      &  (
-     &  MXE, MD, ED, PD, QD, problem, du, precdeg, unsteady, 
+     &  MXE, MD, ED, PD, QD, problem, du, precdeg, unsteady,
      &  mixed, regularized, rparam, OptVar, ProjDim, err
      &  )
       implicit none 
@@ -206,6 +211,7 @@
       character(len=16)                         :: LPhiType  
       integer                                   :: ElTag
       integer                                   :: nbElement
+      integer                                   :: nbMaterial
       logical, dimension(:), pointer            :: tocheck     => NULL()
       
       character(len=16)                         :: PQType
@@ -216,12 +222,12 @@
       double precision                          :: tf
       
       integer                                   :: i
+      integer                                   :: k
 
-      
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                :: message      = ''
-      character(len=CST_BUFFLEN)                :: from         = ''      
-      
+      character(len=CST_BUFFLEN)                :: from         = ''
+
 ! INITIALISATION
       from = 'MXEInitialize'
 
@@ -245,6 +251,10 @@
          err = FAILURE()
          call WriteErrMessage(err, from, 'Maillage => NULL()')
       endif
+
+! ACQUISITION DES INFORMATIONS SUR LE MAILLAGE
+      nbElement = getMeshNbElement(MD,err)
+      nbMaterial = getMeshNbElTag(MD,err)
       
 ! TAILLE DE LA PROJECTION 
       ProjDim     = getMeshVarNbUnknown(MXE%MD,'L',err)
@@ -261,7 +271,7 @@
          err = FAILURE()
          call WriteErrMessage(err, from, 'Element => NULL()')
       endif
-      
+
 ! CONNECTION A LA STRUCTURE DES DONNEES PHYSIQUES
       if(associated(PD))then 
          if(isMXPhysicsInitialized(PD))then 
@@ -272,10 +282,20 @@
             call WriteErrMessage(err, from, message)
          endif  
 
+! INITIALISATION DU MODELE PREISACH
+         allocate(MXE%PRD, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
+         
+         call MX3DPreisachInitialize(MXE%PRD, nbMaterial, err)
+
 ! INITIALISATION DES MATERIAUX
-         nbElement = getMeshNbElement(MD,err)
-         i = getMeshNbElTag(MD,err)
-         allocate(tocheck(i), stat=err)
+         
+         allocate(tocheck(nbMaterial), stat=err)
          if(err/=0)then
             err = MEMORY_ERR()
             message = 'memoire insuffisante'
@@ -283,7 +303,7 @@
             return
          endif
          tocheck = .true.
-         
+
          do i = 1, nbElement
             ElTag   = getMeshElTag(MD,i,err)
             if(tocheck(ElTag))then
@@ -291,7 +311,10 @@
 ! LA PERMEABILITE
                call PhysicalQuantity('MU',ElTag,PQType,PQParam)
                call MXPhysicsSet(PD,'MU',ElTag,PQType,PQParam,err)
-               
+
+               call InitializeGlobalAB(
+     &              MXE%PRD, ElTag, PQType, PQParam, err )
+
 ! LA RESISTIVITE
                call PhysicalQuantity('RHO',ElTag,PQType,PQParam)
                call MXPhysicsSet(PD,'RHO',ElTag,PQType,PQParam,err)
@@ -308,9 +331,9 @@
       endif
       deallocate(tocheck)
       nullify(tocheck)
-      
+
 ! CONNECTION AUX DONNEES D'INTEGRATION NUMERIQUE
-      if(associated(QD))then 
+      if(associated(QD))then
          if(isQuadratureInitialized(QD))then 
             MXE%QD => QD
          else
@@ -321,7 +344,7 @@
          err = FAILURE()
          call WriteErrMessage(err, from, 'Quadrature => NULL()')
       endif
-      
+
 ! LES RESIDUS
       call MX3DResiduInitialize(MXE%RW,err)
       
@@ -342,7 +365,7 @@
       if(err==0) allocate(MXE%GradHk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%CurlHk(3,MAXQUAD),stat=err)
       
-      if(err==0) allocate(MXE%dHdT(MAXNBELDOF),stat=err)
+      if(err==0) allocate(MXE%dHdt(MAXNBELDOF),stat=err)
       if(err==0) allocate(MXE%dHkdt(3,MAXQUAD),stat=err)
 
       if(err==0) allocate(MXE%L(MAXNBELDOF),stat=err)
@@ -364,7 +387,7 @@
          call WriteErrMessage(err,'MXEInitialize')
          return
       endif     
-           
+
 ! RECUPERATION DES INFOS NECESSAIRES
       MXE%nbQuad3D = getQuadNbPoint(MXE%QD, 3, err)
       call getQuadPoint(MXE%QD, 3, MXE%Quad3D,err)
@@ -378,8 +401,15 @@
       call getQuadPoint(MXE%QD, 1, MXE%Quad1D,err)
       call getQuadWeight(MXE%QD, 1, MXE%Weight1D,err)
 
+
+! INITIALISATION DE L'HISTORIQUE DU MODELE DE PREISACH
+      if( any(MXE%PRD%usePreisach) )then
+         call InitializeGlobalPH(
+     &        MXE%PRD, MXE%MD, nbElement, MXE%nbQuad3D, err )
+      endif
+
 ! PARAMETRE DU PROBLEME
-      MXE%problem    = problem
+      MXE%problem       = problem
       
 ! INTEGRATION EN TEMPS
       MXE%unsteady      = unsteady
@@ -511,7 +541,7 @@
       deallocate(MXE%Hk)
       deallocate(MXE%GradHk)
       deallocate(MXE%CurlHk)   
-      deallocate(MXE%dHdT)
+      deallocate(MXE%dHdt)
       deallocate(MXE%dHkdt)
       deallocate(MXE%L)   
       deallocate(MXE%elVertInd)
@@ -534,7 +564,7 @@
       nullify(MXE%Hk)
       nullify(MXE%GradHk)
       nullify(MXE%CurlHk)   
-      nullify(MXE%dHdT)
+      nullify(MXE%dHdt)
       nullify(MXE%dHkdt)
       nullify(MXE%L)   
       nullify(MXE%elVertInd)
@@ -545,7 +575,11 @@
       nullify(MXE%elRHS)
       
 ! LES RESIDUS
-      call MX3DResiduFinalize(MXE%RW,err)      
+      call MX3DResiduFinalize(MXE%RW,err)
+
+! PREISACH
+      call MXPreisachFinalize(MXE%PRD,err) 
+      nullify(MXE%PRD)   
       
       MXE%INITIALIZED = .false.
 
@@ -839,7 +873,7 @@
          if(MXE%unsteady)then
             call getElVarCoef
      &      (
-     &      MXE%ED,'H',MXE%elNumbr,dSOLdt,MXE%DHDT,err
+     &      MXE%ED,'H',MXE%elNumbr,dSOLdt,MXE%dHdt,err
      &      )
 
 ! INTERPOLATION DE LA DERIVEE 
@@ -874,9 +908,10 @@
 
       call MXPermeability
      &     (
-     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
-     &     )                                                        
-      
+     &     MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk, MXE%muk,
+     &     diff, err
+     &     )
+  
       call MXGradPermeability
      &     (
      &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
@@ -930,13 +965,13 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine  VectEddyCurrent(MXE, time, dt, buildmat, diff, err)
+      subroutine  VectEddyCurrent(MXE, time, cj, buildmat, diff, err)
       implicit none 
 ! ARGUMENT(S)
       type(MXEData), intent(inout)              :: MXE
       double precision, intent(in)              :: time
       logical, intent(in)                       :: buildMat
-      double precision, intent(in)              :: dt
+      double precision, intent(in)              :: cj
       logical, intent(in)                       :: diff
       integer, intent(out)                      :: err
 
@@ -974,9 +1009,9 @@
       if(MXE%unsteady) then
          call VectMassH
      &   (
-     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1), MXE%dHdt, MXE%BkPsiH, 
-     &   MXE%dHkdt, MXE%nbPsiH, dt, MXE%muk, MXE%dmuk, MXE%nbQuad3D,
-     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat, 
+     &   MXE%RW, MXE%ED, MXE%AdimCoeff(1), MXE%dHdt, MXE%BkPsiH,
+     &   MXE%dHkdt, MXE%nbPsiH, cj, MXE%muk, MXE%dmuk, MXE%nbQuad3D,
+     &   MXE%Weight3D, MXE%absJac3D, buildMat, diff, MXE%elMat,
      &   MXE%elRHS, err
      &   )   
          
@@ -984,7 +1019,7 @@
          call VectGradMuMass
      &   (
      &   MXE%RW, MXE%ED, MXE%AdimCoeff(1), MXE%H, MXE%dHdt, MXE%BkPsiH, 
-     &   MXE%Hk, MXE%DHkDt, MXE%nbPsiH, dt, MXE%gradmuk, MXE%dgradmuk, 
+     &   MXE%Hk, MXE%dHkdt, MXE%nbPsiH, cj, MXE%gradmuk, MXE%dgradmuk, 
      &   MXE%nbQuad3D, MXE%Weight3D, MXE%absJac3D, buildMat, diff, 
      &   MXE%elMat, MXE%elRHS, err
      &   )    
@@ -1333,7 +1368,7 @@
          if(restart) nbOpt = 0
       endif
      
-      if(nbOpt > 0)then
+      if( nbOpt > 0 .or. any(MXE%PRD%usePreisach) )then
 ! CONSTRUCTION DE LA MATRICE DE PROJECTION
          a       =  1.0d0/6.0d0
          b       =  1.0d0/160.d0
@@ -1450,14 +1485,18 @@
                   write(IOS_SOL, '(E23.16)') ProjVar(i)
                enddo                          
             endif                    
-            
+
+
 ! LA DENSITE DE FLUX MAGNETIQUE
-            if(MXE%OptVar(2))then 
+            if( MXE%OptVar(2) .or. MXE%PRD%usePreisach(Eltag) )then 
                call MXFluxDensity
      &         (
-     &         MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%champBk, err
+     &         MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk,
+     &         MXE%champBk, err
      &         )
+            endif
 
+            if( MXE%OptVar(2) )then
 ! COMPOSANTE 1            
 ! INTEGRATION
                RHS = 0.0d0

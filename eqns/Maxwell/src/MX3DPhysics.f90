@@ -2,6 +2,7 @@
       use ErrorMod
       use BlasAddonsMod
       use ConstantMod
+      use MX3DPreisachMod
       use VectorialInterpolationMod
       
       implicit none 
@@ -10,10 +11,10 @@
 !======================================================================!
 ! STRUCTURES DE DONNEES                                                !
 !======================================================================!
-      type, private :: PhysicalQuantity
+      type, private :: PhysicalProperty
       character(len=16)                         :: PQType
       double precision, dimension(MAXPARAM)     :: PQParam
-      end type PhysicalQuantity
+      end type PhysicalProperty
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -24,13 +25,13 @@
       integer                                         :: nbMaterial
       
 ! PERMEABILITE
-      type(PhysicalQuantity), dimension(:), pointer   :: mu    => NULL()
+      type(PhysicalProperty), dimension(:), pointer   :: mu    => NULL()
       
 ! DENSITE DE CHARGE
-      type(PhysicalQuantity), dimension(:), pointer   :: rho   => NULL()
+      type(PhysicalProperty), dimension(:), pointer   :: rho   => NULL()
 
 ! PERMITTIVITE  
-      type(PhysicalQuantity), dimension(:), pointer   :: eps   => NULL()
+      type(PhysicalProperty), dimension(:), pointer   :: eps   => NULL()
 
 ! GESTION D'INITIALISATION 
       logical                                   :: INITIALIZED  =.false.
@@ -166,14 +167,18 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXPermeability(PD, material, n, Hk, muk, err)
+      subroutine MXPermeability(PD, PRD, material, e, n, Hk, muk, diff,
+     &                          err)
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
+      type(PreisachData), intent(inout)               :: PRD
       integer, intent(in)                             :: material
+      integer, intent(in)                             :: e
       integer, intent(in)                             :: n
       double precision, dimension(:,:), intent(in)    :: Hk
       double precision, dimension(:,:,:), intent(out) :: muk
+      logical, intent(in)                             :: diff
       integer, intent(out)                            :: err
 
 ! VARIABLE(S)
@@ -182,6 +187,10 @@
       double precision                          :: muMax
       double precision                          :: mean
       double precision                          :: stddev
+      double precision, dimension(3)            :: M
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: message      = ''
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -192,10 +201,10 @@
       
       if(material > PD%nbMaterial)then 
          err = DOMAIN_ERR()
-         call WriteErrMessage(err, 'MXPhysicsSet')
+         call WriteErrMessage(err, 'Permeability')
          return
       endif
-      
+
 ! EVALUATION DE LA PERMEABILITE      
       select case(trim(PD%mu(material)%PQType))
 
@@ -241,6 +250,24 @@
          stddev = PD%mu(material)%PQParam(4)
          
          call NormalMu(PD, n, mu0, muMax, mean, stddev, Hk, muk, err)
+
+! MODELE DE PREISACH 3D
+      case('PREISACH')
+         if( diff )then
+            message = 'Preisach n''est pas compatible avec la methode&
+     & de Newton'
+            err = FAILURE()
+            call WriteErrMessage(err, 'Permeability', message)
+            return
+         endif
+
+         do k = 1, n
+            call MXPreisach
+     &           (
+     &           PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH,
+     &           .false., Hk(1:3,k), muk(1:3,1:3,k), M, err
+     &           )
+         enddo
 
       case default
          muk(1:3,1:3,1:n) = 0.0d0
@@ -305,6 +332,11 @@
          stddev = PD%mu(material)%PQParam(4)
          
          call GradNormalMu(PD,n,mu0,muMax,mean,stddev,Hk,Gradmuk,err)
+
+! MODELE DE PREISACH 3D
+         case('PREISACH')
+         Gradmuk(1:3,1:3,1:3,1:n) = 0.0d0
+         err = OK()
 
       case default
          Gradmuk(1:3,1:3,1:3,1:n) = 0.0d0
@@ -372,6 +404,11 @@
          stddev = PD%mu(material)%PQParam(4)
          
          call DNormalMu(PD,n,mu0,muMax,mean,stddev,HVI,Hk,dmuk,err)
+
+! MODELE DE PREISACH 3D
+         case('PREISACH')
+         dmuk(1:m,1:3,1:3,1:n) = 0.0d0
+         err = OK()
 
       case default 
          dmuk(1:m,1:3,1:3,1:n) = 0.0d0
@@ -446,6 +483,11 @@
      &   PD, n, mu0, muMax, mean, stddev, HVI, Hk, dGradmuk, err
      &   )
 
+! MODELE DE PREISACH 3D
+         case('PREISACH')
+         DGradmuk(1:3,1:m,1:3,1:3,1:n) = 0.0d0
+         err = OK()
+
       case default
          DGradmuk(1:3,1:m,1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
@@ -458,11 +500,14 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXFluxDensity(PD, material, n, Hk, ChampBk, err)
+      subroutine MXFluxDensity( PD, PRD, material, e, n, Hk, ChampBk,
+     &                          err)
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
+      type(PreisachData), intent(inout)               :: PRD
       integer, intent(in)                             :: material
+      integer, intent(in)                             :: e
       integer, intent(in)                             :: n
       double precision, dimension(:,:), intent(in)    :: Hk
       double precision, dimension(:,:), intent(out)   :: ChampBk
@@ -475,11 +520,20 @@
       double precision                          :: muMax
       double precision                          :: mean
       double precision                          :: stddev
+      
+      double precision, dimension(3)            :: Mk
+      double precision, dimension(3,3)          :: muk
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
          err = FAILURE()
-         call WriteErrMessage(err, 'Permeability')
+         call WriteErrMessage(err, 'FluxDensity')
+         return
+      endif
+
+      if(material > PD%nbMaterial)then 
+         err = DOMAIN_ERR()
+         call WriteErrMessage(err, 'FluxDensity')
          return
       endif
       
@@ -516,11 +570,27 @@
      &   (
      &   PD, n, mu0, muMax, mean, stddev, Hk, ChampBk, err
      &   )
+
+! MODELE DE PREISACH 3D
+      case('PREISACH')
+         mu0 = PD%mu(material)%PQParam(1)
+         
+         do k = 1, n
+            call MXPreisach
+     &           (
+     &           PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, 
+     &           .true., Hk(1:3,k), muk, Mk, err
+     &           )
+
+            ChampBk(1,k) = mu0*(Hk(1,k)+Mk(1))
+            ChampBk(2,k) = mu0*(Hk(2,k)+Mk(2))
+            ChampBk(3,k) = mu0*(Hk(3,k)+Mk(3))
+         enddo
          
       case default
          ChampBk(1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
-         call WriteErrMessage(err, 'Permeability')
+         call WriteErrMessage(err, 'FluxDensity')
         return
       end select
          
@@ -1045,7 +1115,7 @@
      
          GradMuk(1:3,1,2,k) = (/0.0d0  , 0.0d0  , 0.0d0  /)
          GradMuk(1:3,2,2,k) = GradMu
-         GradMuk(1:3,3,2,k) = (/0.0d0  , 0.0d0  , 0.0d0  /)                                 
+         GradMuk(1:3,3,2,k) = (/0.0d0  , 0.0d0  , 0.0d0  /)
          
          GradMuk(1:3,1,3,k) = (/0.0d0  , 0.0d0  , 0.0d0  /)
          GradMuk(1:3,2,3,k) = (/0.0d0  , 0.0d0  , 0.0d0  /)
@@ -1185,7 +1255,7 @@
 ! ARGUMENT
       double precision, dimension(3)         :: V
       
-      NORM2 = DSQRT(V(1)*V(1) + V(2)*V(2) + V(3)*V(3))
+      NORM2 = SQRT(V(1)*V(1) + V(2)*V(2) + V(3)*V(3))
       return 
       end function NORM2
 !======================================================================!

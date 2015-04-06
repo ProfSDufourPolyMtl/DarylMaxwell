@@ -14,13 +14,14 @@ ARFLAGS = crsu
 OBJS	=	MX3DDataIO.o \
 		MX3DEquations.o \
 		MX3DPhysics.o \
+		MX3DPreisach.o \
 		MX3DResidu.o
 
-FINCLUDE=	-I../../../global/include/ \
-		-I../../../kernel/include/ \
+FINCLUDE=	-I ../../../global/include/ \
+		-I ../../../kernel/include/ \
 		-I ../../../linalg/include/ \
 		-I ../../../graph/include/ \
-		-I../../../pblms/include/ \
+		-I ../../../pblms/include/ \
 		
 INCLUDE = ../include/
 
@@ -33,12 +34,15 @@ lib:  $(OBJS)
 MX3DDataIO.o:./MX3DDataIO.f90
 	 $(F90) -c $(FFLAGS) ./MX3DDataIO.f90 $(FINCLUDE)
 
-MX3DEquations.o:./MX3DEquations.f90 MX3DPhysics.o MX3DResidu.o
+MX3DEquations.o:./MX3DEquations.f90 MX3DPhysics.o MX3DPreisach.o MX3DResidu.o
 	 $(F90) -c $(FFLAGS) ./MX3DEquations.f90 $(FINCLUDE)
 
-MX3DPhysics.o:./MX3DPhysics.f90 
+MX3DPhysics.o:./MX3DPhysics.f90 MX3DPreisach.o
 	 $(F90) -c $(FFLAGS) ./MX3DPhysics.f90 $(FINCLUDE)
-	 
+
+MX3DPreisach.o:./MX3DPreisach.f90
+	 $(F90) -c $(FFLAGS) ./MX3DPreisach.f90 $(FINCLUDE)
+ 
 MX3DResidu.o:./MX3DResidu.f90
 	 $(F90) -c $(FFLAGS) ./MX3DResidu.f90 $(FINCLUDE)
 
