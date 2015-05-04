@@ -265,7 +265,7 @@
             call MXPreisach
      &           (
      &           PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH,
-     &           .false., Hk(1:3,k), muk(1:3,1:3,k), M, err
+     &           .false., Hk(1:3,k), muk(1:3,1:3,k), .false., M, err
      &           )
          enddo
 
@@ -500,8 +500,8 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXFluxDensity( PD, PRD, material, e, n, Hk, ChampBk,
-     &                          err)
+      subroutine MXFluxDensity( PD, PRD, material, e, n, Hk, calculateM,
+     &                          ChampBk, err)
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
@@ -510,6 +510,7 @@
       integer, intent(in)                             :: e
       integer, intent(in)                             :: n
       double precision, dimension(:,:), intent(in)    :: Hk
+      logical, intent(in)                             :: calculateM
       double precision, dimension(:,:), intent(out)   :: ChampBk
       integer, intent(out)                            :: err
 
@@ -579,7 +580,7 @@
             call MXPreisach
      &           (
      &           PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, 
-     &           .true., Hk(1:3,k), muk, Mk, err
+     &           .true., Hk(1:3,k), muk, calculateM, Mk, err
      &           )
 
             ChampBk(1,k) = mu0*(Hk(1,k)+Mk(1))

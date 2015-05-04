@@ -1488,11 +1488,13 @@
 
 
 ! LA DENSITE DE FLUX MAGNETIQUE
+! ON EN PROFITE POUR METTRE A JOUR L'HISTORIQUE DU MODELE DE PREISACH
+! MEME SI ON IMPRIME PAS B
             if( MXE%OptVar(2) .or. MXE%PRD%usePreisach(Eltag) )then 
                call MXFluxDensity
      &         (
      &         MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk,
-     &         MXE%champBk, err
+     &         MXE%OptVar(2), MXE%champBk, err
      &         )
             endif
 
