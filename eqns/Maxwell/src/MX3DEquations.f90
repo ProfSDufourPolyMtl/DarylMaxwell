@@ -925,20 +925,20 @@
       if(diff)then
          call MXDPermeability
      &   (
-     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
-     &   MXE%dmuk, MXE%dU, err
+     &   MXE%PD, MXE%PRD, ElTag, e, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
+     &   MXE%Hk, MXE%dmuk, err
      &   )
      
          call MXDGradPermeability
      &   (
      &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
-     &   MXE%dgradmuk, MXE%dU, err
+     &   MXE%dgradmuk, err
      &   )
      
          call MXDResistivity
      &   (
      &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
-     &   MXE%CurlHk, MXE%drhok, MXE%dU, err
+     &   MXE%CurlHk, MXE%drhok, err
      &   )
       endif
       
@@ -1491,11 +1491,9 @@
 ! ON EN PROFITE POUR METTRE A JOUR L'HISTORIQUE DU MODELE DE PREISACH
 ! MEME SI ON IMPRIME PAS B
             if( MXE%OptVar(2) .or. MXE%PRD%usePreisach(Eltag) )then 
-               call MXFluxDensity
-     &         (
-     &         MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk,
-     &         MXE%OptVar(2), MXE%champBk, err
-     &         )
+                  call MXFluxDensity (
+     &               MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk,
+     &               MXE%champBk, err )
             endif
 
             if( MXE%OptVar(2) )then

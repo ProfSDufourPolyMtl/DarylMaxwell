@@ -32,12 +32,6 @@
       flag = 0
       ND   = 0.0d0
       
-      if(trim(var)=='L')then 
-         if(tag==41 .or. tag==75 .or. tag==89 .or. tag==119)then
-            flag = 1
-         endif
-      endif
-      
       return
       end subroutine NodalDirichlet
 !======================================================================!
@@ -109,6 +103,7 @@
 
 ! VARIABLES
       double precision                          :: I
+      double precision                          :: freq = 60.0d0
 ! NOTES:
 ! 1) LE DEBIT EST UNE CONSTANTE PAR SURFACE QUI NE PEUT DEPENDRE QUE 
 !    DU TEMPS. (LA DEPENDANCE EN TEMPS N'EST PAS IMPLEMENTEE.)
@@ -126,13 +121,15 @@
       Current = 0.0d0
       N = (/0.0d0, 0.0d0, 0.0d0/)
       
-      I = 1.0d1
-!       open(unit=666,file='intensity',action='read')
-!       read(666,*) I
-!       close(666)
 ! CORPS DE LA FONCTION
+      I = 5.0d2
       if(tag == 20 .or. tag == 24 .or. tag == 28 .or. tag == 32) then 
-         Current = I*sin(120.0d0*CST_PI*t)
+         Current = I*sin(2.0d0*freq*CST_PI*t)
+         if( t < 0.25d0/freq )then
+            Current = 16.0d0*(t*freq)**2.0d0*I*COS(2.0d0*CST_PI*freq*t)
+         else
+            Current = I*COS(2.0d0*CST_PI*freq*t)
+         endif
          N = (/0.0d0, 0.0d0, 1.0d0/)
          flag = 1
       endif  
@@ -180,58 +177,32 @@
       character(len=*)                          :: PQType
       double precision, dimension(:)            :: PQParam
       
-! VARIABLES
-
-! MU
-! NORMAL
-! PQPARAM(1) = mu0
-! PQPARAM(2) = muMax
-! PQPARAM(3) = moyenne 
-! PQPARAM(4) = ecart type 
-
-! RHO
-! CHOIX : 
-! CONSTANT
-! PQPARAM(1) = RHO
-! 
-! POWERLAW
-! PQPARAM(1) = E0
-! PQPARAM(2) = Jc
-! PQPARAM(3) = r ENTRE 1 ET 100
-
-! EPS
-
 ! CORPS DE LA FONCTION 
       PQParam = 1.0d0
       PQType  = 'CONSTANT'
       
       select case(trim(name))
       case('MU')
-      !  PQParam = 4.0D-7*CST_PI
-      !  PQType  = 'CONSTANT'
-         
          if(tag==1 .or. tag==2 .or. tag==3 .or. tag==4)then
             PQType     = 'CONSTANT'
             PQParam(1) = 4.0D-7*CST_PI
             
          elseif(tag==5 .or. tag==6 .or. tag==7 .or. tag==8)then
-            PQType     = 'NORMAL'
-            PQParam(1:4) = (/4.0D-7*CST_PI, 1.0d1, 0.0d0, 5.0d1/)
+!             PQType     = 'NORMAL'
+!             PQParam(1:3) = (/ 4.0D-7*CST_PI, 1.0d2, 2.5d4 /)
+            PQType     = 'TANH'
+            PQParam(1:3) = (/ 4.0D-7*CST_PI, 1.0d2, 2.5d4 /)
          endif
          
       case('RHO')
          if(tag==1 .or. tag==2 .or. tag==3 .or. tag==4)then
             PQType     = 'CONSTANT'
-            PQParam(1) = 1.0d-4
+            PQParam(1) = 1.0d-3
             
          elseif(tag==5 .or. tag==6 .or. tag==7 .or. tag==8)then
             PQType     = 'CONSTANT'
-            PQParam(1) = 1.7d-7
+            PQParam(1) = 1.5d-7
          endif
-      
-      case('EPS') 
-         PQType     = 'CONSTANT'
-         PQParam(1) = 1.0d0  
          
       end select
       

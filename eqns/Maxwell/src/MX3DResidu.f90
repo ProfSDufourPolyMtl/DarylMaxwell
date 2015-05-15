@@ -166,7 +166,7 @@
 !======================================================================!
       subroutine VectGradMuMass
      &  (
-     &  RW, ED, A, H, dHdt, PsiH, Hk, DHkDt, nbPsiH, Cj, gradmuk,
+     &  RW, ED, A, H, dHdt, PsiH, Hk, dHkdt, nbPsiH, Cj, gradmuk,
      &  dgradmuk, nbQuad, weight, jac, buildMat, diff, elMat, elRHS, 
      &  err
      &  )
@@ -213,9 +213,9 @@
          call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
 
          do k = 1, nbQuad
-            dmukdt = gradmuk(1,1:3,1:3,k)*DHkDt(1,k)
-     &             + gradmuk(2,1:3,1:3,k)*DHkDt(2,k)
-     &             + gradmuk(3,1:3,1:3,k)*DHkDt(3,k)
+            dmukdt = gradmuk(1,1:3,1:3,k)*dHkdt(1,k)
+     &             + gradmuk(2,1:3,1:3,k)*dHkdt(2,k)
+     &             + gradmuk(3,1:3,1:3,k)*dHkdt(3,k)
          
             RW%RESIDU(1:nbPsiH) =
      &      RW%RESIDU(1:nbPsiH) +
