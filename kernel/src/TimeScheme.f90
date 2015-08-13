@@ -266,11 +266,11 @@
       enddo
       
       if(TSD%t(1) <= 0.0d0)then 
-         TSD%tdt0 = TSD%dt0 
+         TSD%tdt0 = TSD%dt0
       else
          i = ceiling(TSD%t(1)/TSD%dt0)
-         TSD%tdt0 = i*TSD%dt0 
-      endif 
+         TSD%tdt0 = i*TSD%dt0
+      endif
       
       TSD%nbPhi = TSD%Order 
 
@@ -310,7 +310,7 @@
       if(.not. TSD%INITIALIZED) then
          err = OK()
          return
-      endif 
+      endif
       
       deallocate(TSD%t)
       nullify(TSD%t)
@@ -1060,7 +1060,7 @@
 
       err = OK()
       return 
-      end function getTime      
+      end function getTime    
 !======================================================================!
 !                                                                      !
 !======================================================================!

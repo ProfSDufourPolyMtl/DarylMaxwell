@@ -173,7 +173,7 @@
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
-      type(PreisachData), intent(inout)               :: PRD
+      type(MXPreisachData), intent(inout)             :: PRD
       integer, intent(in)                             :: material
       integer, intent(in)                             :: e
       integer, intent(in)                             :: n
@@ -269,7 +269,7 @@
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
-      type(PreisachData), intent(inout)                  :: PRD
+      type(MXPreisachData), intent(inout)                :: PRD
       integer, intent(in)                                :: material
       integer, intent(in)                                :: e
       integer, intent(in)                                :: m
@@ -280,7 +280,7 @@
       integer, intent(out)                               :: err
       
 ! VARIABLE(S)
-      integer                                   :: k   
+      integer                                            :: k   
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -511,7 +511,7 @@
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
-      type(PreisachData), intent(inout)               :: PRD
+      type(MXPreisachData), intent(inout)             :: PRD
       integer, intent(in)                             :: material
       integer, intent(in)                             :: e
       integer, intent(in)                             :: n

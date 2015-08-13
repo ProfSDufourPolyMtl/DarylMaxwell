@@ -43,7 +43,7 @@
       type(QuadratureData), pointer             :: QD          => NULL()
 
 ! PREISACH
-      type(PreisachData), pointer               :: PRD         => NULL()
+      type(MXPreisachData), pointer             :: PRD         => NULL()
       
 ! LES RESIDUS
       type(MX3DResiduWorkspace)                 :: RW
@@ -125,8 +125,8 @@
       double precision, dimension(:), pointer      :: elEdgeSign=>NULL()
       
       
-      double precision, dimension(3)            :: elDim     = 0.0d0
-      double precision, dimension(3,3)          :: Bk        = 0.0d0      
+      double precision, dimension(3)               :: elDim     = 0.0d0
+      double precision, dimension(3,3)             :: Bk        = 0.0d0      
       
 ! INTEGRATION EN TEMPS
       logical                                   :: unsteady     =.false.
@@ -156,7 +156,7 @@
       double precision, dimension(8)            :: AdimCoeff    = 1.0d0
       
 ! IMPRESSION      
-      logical, dimension(12)                    :: OptVar       =.false.      
+      logical, dimension(12)                    :: OptVar       =.false.
       
 ! GESTION D'INITIALISATION
       logical                                   :: INITIALIZED  =.false.
@@ -184,7 +184,7 @@
 !======================================================================!
       subroutine MXEInitialize
      &  (
-     &  MXE, MD, ED, PD, QD, problem, du, precdeg, unsteady,
+     &  MXE, MD, ED, PD, QD, PRD, problem, du, precdeg, unsteady,
      &  mixed, regularized, rparam, OptVar, ProjDim, err
      &  )
       implicit none 
@@ -194,6 +194,7 @@
       type(ElementData), pointer, intent(inout)       :: ED
       type(MXPhysicsData), pointer, intent(inout)     :: PD
       type(QuadratureData), pointer, intent(inout)    :: QD
+      type(MXPreisachData), pointer, intent(inout)    :: PRD
       character(len=*), intent(in)                    :: problem
       double precision, intent(in)                    :: du
       integer, intent(in)                             :: precdeg
@@ -272,6 +273,20 @@
          call WriteErrMessage(err, from, 'Element => NULL()')
       endif
 
+! CONNECTION A LA STRUCTURE DU MODELE PREISACH
+      if(associated(PRD))then 
+         if(isMXPreisachInitialized(PRD))then 
+            MXE%PRD => PRD
+         else
+            err     = FAILURE()
+            message = 'Modele de Preisach non initialisee'
+            call WriteErrMessage(err, from, message)
+         endif
+      else
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'Preisach => NULL()')
+      endif
+
 ! CONNECTION A LA STRUCTURE DES DONNEES PHYSIQUES
       if(associated(PD))then 
          if(isMXPhysicsInitialized(PD))then 
@@ -282,19 +297,7 @@
             call WriteErrMessage(err, from, message)
          endif  
 
-! INITIALISATION DU MODELE PREISACH
-         allocate(MXE%PRD, stat=err)
-         if(err /= 0)then
-            err = MEMORY_ERR()
-            message = 'memoire insuffisante'
-            call WriteErrMessage(err, from, message)
-            return
-         endif
-         
-         call MX3DPreisachInitialize(MXE%PRD, nbMaterial, err)
-
 ! INITIALISATION DES MATERIAUX
-         
          allocate(tocheck(nbMaterial), stat=err)
          if(err/=0)then
             err = MEMORY_ERR()
@@ -311,9 +314,8 @@
 ! LA PERMEABILITE
                call PhysicalQuantity('MU',ElTag,PQType,PQParam)
                call MXPhysicsSet(PD,'MU',ElTag,PQType,PQParam,err)
-
-               call InitializeGlobalAB(
-     &              MXE%PRD, ElTag, PQType, PQParam, err )
+               call MXInitializeGlobalAB(MXE%PRD, ElTag, PQType,
+     &               PQParam, err)
 
 ! LA RESISTIVITE
                call PhysicalQuantity('RHO',ElTag,PQType,PQParam)
@@ -323,14 +325,18 @@
                call PhysicalQuantity('EPS',ElTag,PQType,PQParam)
                call MXPhysicsSet(PD,'EPS',ElTag,PQType,PQParam,err)                              
             endif
-         enddo 
-         
+         enddo         
       else
          err = FAILURE()
          call WriteErrMessage(err, from, 'Donnees physiques => NULL()')
       endif
       deallocate(tocheck)
       nullify(tocheck)
+
+! INITIALISATION DE L'HISTORIQUE DU MODELE DE PREISACH
+      if( usePreisach(MXE%PRD) )then
+         call MXInitializeGlobalPH(MXE%PRD, err)
+      endif
 
 ! CONNECTION AUX DONNEES D'INTEGRATION NUMERIQUE
       if(associated(QD))then
@@ -400,13 +406,6 @@
       MXE%nbQuad1D = getQuadNbPoint(MXE%QD, 1, err)
       call getQuadPoint(MXE%QD, 1, MXE%Quad1D,err)
       call getQuadWeight(MXE%QD, 1, MXE%Weight1D,err)
-
-
-! INITIALISATION DE L'HISTORIQUE DU MODELE DE PREISACH
-      if( any(MXE%PRD%usePreisach) )then
-         call InitializeGlobalPH(
-     &        MXE%PRD, MXE%MD, nbElement, MXE%nbQuad3D, err )
-      endif
 
 ! PARAMETRE DU PROBLEME
       MXE%problem       = problem
@@ -1255,7 +1254,6 @@
       integer, intent(out)                            :: err
       logical, optional                               :: restart
       
-
 ! VARIABLE(S)
       integer                                   :: i
       integer                                   :: j 
@@ -1361,14 +1359,16 @@
          enddo
       endif
 
+
 ! LES VARIABLES OPTIONNELLES
+
 ! GESTION DU REDEMARRAGE
       nbOpt = getMeshNbOptional(MXE%MD)
       if(present(restart))then
          if(restart) nbOpt = 0
       endif
-     
-      if( nbOpt > 0 .or. any(MXE%PRD%usePreisach) )then
+
+      if( nbOpt > 0 )then
 ! CONSTRUCTION DE LA MATRICE DE PROJECTION
          a       =  1.0d0/6.0d0
          b       =  1.0d0/160.d0
@@ -1488,14 +1488,6 @@
 
 
 ! LA DENSITE DE FLUX MAGNETIQUE
-! ON EN PROFITE POUR METTRE A JOUR L'HISTORIQUE DU MODELE DE PREISACH
-! MEME SI ON IMPRIME PAS B
-            if( MXE%OptVar(2) .or. MXE%PRD%usePreisach(Eltag) )then 
-                  call MXFluxDensity (
-     &               MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk,
-     &               MXE%champBk, err )
-            endif
-
             if( MXE%OptVar(2) )then
 ! COMPOSANTE 1            
 ! INTEGRATION
@@ -1631,6 +1623,8 @@
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
 
+      character(len=CST_BUFFLEN)                :: cwd
+
 ! INITIALISATION
       timeStep = 0
       from     = 'MXEReadSolution'
@@ -1639,7 +1633,7 @@
 ! CHARGEMENT DE LA SOLUTION INITIALE OU DE REDEMARRAGE
       open(unit=IOS_SOL, file=trim(filename), action='read')
       read(IOS_SOL,*) iterNb
-      
+
 ! VERIFICATION 
       restart = .false.
       if(iterNb < 0) then
@@ -1681,14 +1675,13 @@
 ! LECTURE DES AUTRES DONNEES NECESSAIRES AU REDEMARRAGE
       read(IOS_SOL,*) t(1)
       read(IOS_SOL,*) dt
-      
+
 ! C'EST UN FICHIER DE REDEMARRAGE      
       if(iterNb > 1 .and. MXE%unsteady)then
          timeStep = iterNb
          
 ! C'EST UN FICHIER DE REDEMARRAGE
          restart = .true.
-         
          do i = 2, MAXNBSOL 
             call 
      &      MXEReadRestartSOL(MXE,iterNb,maxTimeStep,t(i),SOL(i)%DP,err) 
@@ -1732,9 +1725,12 @@
       from     = 'NSEReadSolution'
       message  = ''      
       
+! LECTURE DU PAS DE TEMPS PRECEDENT
+      iterNb = iterNb-1
+
 ! IDENTIFICATION DU PROCHAIN FICHIER A CONSULTER
       nbOfZero = FLOOR(LOG10(1.0d0*maxTimeStep))
-      filename_ext = 'iter_'
+      filename_ext = './sol/iter_'
       nbz = 0
       if(iterNb/=0) nbz = FLOOR(LOG10(1.0d0*abs(iterNb)))
 
@@ -1744,7 +1740,7 @@
          enddo
       endif
          
-      idum = iterNb - 1
+      idum = iterNb
       if(idum < 0) idum = 0 
       filename_ext = trim(filename_ext)//trim(itoaF95(abs(idum))) 
       filename_ext = trim(filename_ext)//'.sol'
@@ -1814,7 +1810,7 @@
          return
       endif   
 
-! ON VERIFIE S'IL Y EN A UNE FOURINE DAN UN FICHIER ET ON ECRASE 
+! ON VERIFIE S'IL Y EN A UNE FOURINE DANS UN FICHIER ET ON ECRASE
       call MXEReadSolution
      &  (
      &  MXE, 'Daryl.sol', maxTimeStep, iterNb, t, dt, SOL, RESTART, 
@@ -1825,7 +1821,18 @@
          message = 'MXEReadSolution'
          call WriteErrMessage(err,from, message)
          return
-      endif 
+      endif
+
+! ON VA CHERCHER L'HISTORIQUE DE PREISACH SI NECESSAIRE
+      if( RESTART .and. usePreisach(MXE%PRD) )then
+          call MXReadGlobalPH( MXE%PRD, iterNb, err )
+      endif
+      if(err /= 0) then
+         err = FAILURE()
+         message = 'MXEReadGlobalPH'
+         call WriteErrMessage(err,from, message)
+         return
+      endif
       
       if(.not. RESTART)then   
 ! IMPOSITION DES CONDITIONS FRONTIERES
@@ -1939,7 +1946,6 @@
       integer, intent(out)                            :: err
 
 ! VARIABLES
-      
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message = ''     
       
@@ -1969,5 +1975,5 @@
       end subroutine  MXETimeStepUpdate
 !======================================================================!
 !                                                                      !
-!======================================================================!       
+!======================================================================!
       end module MX3DEquationsMod

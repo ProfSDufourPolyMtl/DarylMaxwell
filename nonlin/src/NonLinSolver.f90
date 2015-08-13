@@ -25,7 +25,6 @@
       use NS3DDataIOMod
 #endif
       
-
       implicit none 
 !----------------------------------------------------------------------!
 !                 VARIABLES, CONSTANTES ET STRUCTURES                  !
@@ -63,9 +62,8 @@
 #ifdef MAXWELL_
       type(MXEData), pointer                    :: MXE         => NULL()
       type(MXPhysicsData), pointer              :: MXPD        => NULL()
+      type(MXPreisachData), pointer             :: PRD         => NULL()
 #endif      
-! REDEMARRAGE 
-      logical                                   :: RESTART      =.false.
 
 ! DONNEES DU PROBLEME
 ! DONNEES POUR L'INTEGRATION TEMPORELLE
@@ -262,7 +260,10 @@
       logical                                   :: MXmixed
       logical                                   :: MXregularized
       double precision                          :: MXeps
-      logical, dimension(12)                    :: MXOptVar 
+      logical, dimension(12)                    :: MXOptVar
+      integer                                   :: nbMaterial
+      integer                                   :: nbElement
+      integer                                   :: nbQuad3D 
 #endif      
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                :: from    = ''
@@ -359,7 +360,7 @@
          endif
          
          call QuadratureInitialize(NLS%QD, precdeg, err)
-         if(err /= 0) stop 
+         if(err /= 0) stop
          
 ! MODULE ELEMENT 
          write(IOS_STDOUT,'(a)') 
@@ -448,93 +449,113 @@
 #ifdef MAXWELL_
       case('MXE')    
 
-        call MXReadDataFile
-     &  (
-     &  equation, elType, problem, thermic, unsteady, MXmixed, 
-     &  MXregularized, MXeps, solver, krylov, pkrylov, LPrecond,  
-     &  LPType, RPrecond, RPType, Reordering, Maxfil, atol, rtol,maxTol, 
-     &  maxPicard, maxNewton, SolTol, resTol, du, precdeg, TimeScheme, 
-     &  order, adapt, WithRestart, dt, ratio0, dtRtol, dtAtol, 
-     &  maxTimeStep, MXOptVar, err
-     &  )
+         call MXReadDataFile
+     &   (
+     &   equation, elType, problem, thermic, unsteady, MXmixed, 
+     &   MXregularized, MXeps, solver, krylov, pkrylov, LPrecond,  
+     &   LPType, RPrecond, RPType, Reordering, Maxfil, atol, rtol,
+     &   maxTol, maxPicard, maxNewton, SolTol, resTol, du, precdeg,
+     &   TimeScheme, order, adapt, WithRestart, dt, ratio0, dtRtol,
+     &   dtAtol, maxTimeStep, MXOptVar, err
+     &   )
      
-      if(err /= 0)then 
-         err = FAILURE()
-         message = 'Erreur de lecture du fichier *.data.'
-         call WriteErrMessage(err, from, message)
-         return
-      endif           
+         if(err /= 0)then 
+            err = FAILURE()
+            message = 'Erreur de lecture du fichier *.data.'
+            call WriteErrMessage(err, from, message)
+            return
+         endif           
       
 ! ALLOCATION ET INITIALISATION DES MODULES
-      write(IOS_STDOUT,'(a)') 
+         write(IOS_STDOUT,'(a)') 
      &   "| Initialisation des modules internes                       |" 
  
 ! ACQUISITION DE DONNEES PROVENANT DE DIFFERENTS MODULES
 ! MODULE DE QUADRATURE
-      write(IOS_STDOUT,'(a)') 
+         write(IOS_STDOUT,'(a)') 
      &   "|    - Integration en espace                                |"
      
-      allocate(NLS%QD, stat=err)
-      if(err /= 0)then
-         err = MEMORY_ERR()
-         message = 'memoire insuffisante'
-         call WriteErrMessage(err, from, message)
-         return
-      endif
+         allocate(NLS%QD, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
       
-      call QuadratureInitialize(NLS%QD, precdeg, err)
-      if(err /= 0) stop 
+         call QuadratureInitialize(NLS%QD, precdeg, err)
+         if(err /= 0) stop
+         nbQuad3D = getQuadNbPoint(NLS%QD, 3, err)
       
 ! MODULE ELEMENT 
-      write(IOS_STDOUT,'(a)') 
+         write(IOS_STDOUT,'(a)') 
      &   "|    - Element de reference                                 |"
-      allocate(NLS%ED, stat=err)
+         allocate(NLS%ED, stat=err)
       
-      if(err /= 0)then
-         err = MEMORY_ERR()
-         message = 'memoire insuffisante'
-         call WriteErrMessage(err, from, message)
-         return
-      endif
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
 
-      call ElementInitialize
-     & (
-     & NLS%ED,elType,equation,MXmixed,thermic,.false.,.false., .false., 
-     & err
-     & )
-      if(err /= 0) stop
+         call ElementInitialize
+     &   (
+     &   NLS%ED,elType,equation,MXmixed,thermic,.false.,.false.,
+     &   .false., err
+     &   )
+         if(err /= 0) stop
       
 ! MODULE DE MAILLAGE
-      write(IOS_STDOUT,'(a)') 
+         write(IOS_STDOUT,'(a)') 
      &   "|    - Maillage                                             |"
      
-      allocate(NLS%MD, stat=err)
-      if(err /= 0)then
-         err = MEMORY_ERR()
-         message = 'memoire insuffisante'
-         call WriteErrMessage(err, from, message)
-         return
-      endif
+         allocate(NLS%MD, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
 
-      call meshInitialize(NLS%MD, NLS%ED, NLS%QD, .false., err)
-      if(err /= 0) stop
+         call meshInitialize(NLS%MD, NLS%ED, NLS%QD, .false., err)
+         if(err /= 0) stop
+         nbElement = getMeshNbElement(NLS%MD,err)
+         nbMaterial = getMeshNbElTag(NLS%MD,err)
       
 ! MODULE DE LA PHYSIQUE
-      write(IOS_STDOUT,'(a)') 
+         write(IOS_STDOUT,'(a)') 
      &   "|    - Proprietes physiques                                 |"
      
-      allocate(NLS%MXPD, stat=err)
-      if(err /= 0)then
-         err = MEMORY_ERR()
-         message = 'memoire insuffisante'
-         call WriteErrMessage(err, from, message)
-         return
-      endif
+         allocate(NLS%MXPD, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
+         
+         call MXPhysicsInitialize(NLS%MXPD, nbMaterial, err)
+         if(err /= 0) stop
+
+! MODULE DE PREISACH
+         write(IOS_STDOUT,'(a)') 
+     &   "|    - Modele de Preisach                                   |"
      
-      i = getMeshNbElTag(NLS%MD,err)      
-      call MXPhysicsInitialize(NLS%MXPD, i, err)
-      if(err /= 0) stop          
-       
+         allocate(NLS%PRD, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
+          
+         call MXPreisachInitialize
+     &   (
+     &   NLS%PRD, NLS%MD, NLS%ED, NLS%QD, err
+     &   )
+         if(err /= 0) stop
+
 ! MODULE D'INTEGRATION EN TEMPS
          write(IOS_STDOUT,'(a)') 
      &   "|    - Integration en temps                                 |"
@@ -569,12 +590,12 @@
 
          call MXEInitialize
      &   (
-     &   NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD, NLS%QD, problem, du,
-     &   precdeg, unsteady, MXmixed, MXregularized, MXeps, MXOptVar,
+     &   NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD, NLS%QD, NLS%PRD, problem,
+     &   du, precdeg, unsteady, MXmixed, MXregularized, MXeps, MXOptVar,
      &   ProjDim, err
      &   )
          if(err /= 0) stop
-                     
+
 #endif         
       end select
      
@@ -772,6 +793,7 @@
 #endif
 #ifdef MAXWELL_
       nullify(NLS%MXE)
+      nullify(NLS%PRD)
       nullify(NLS%MXPD)
 #endif
       nullify(NLS%MD)
@@ -955,12 +977,13 @@
 ! RESOLUTION
       if(NLS%timeStep == 0) then 
          call NLSWriteSolution(NLS, './sol/iter', err)
-
          NLS%timeStep = 1
-         NLS%time     = getTime(NLS%TSD,err)
       else
+         NLS%time = getTime(NLS%TSD,err) - getTimeStep(NLS%TSD,err)
          call NLSWriteSolution(NLS, './sol/iter_rst', err)
+         NLS%timeStep = NLS%timeStep + 1
       endif
+      NLS%time     = getTime(NLS%TSD,err)
 
       if(NLS%unsteady) then
          call NLSSolveUnsteady(NLS, err)
@@ -1075,10 +1098,7 @@
       double precision                          :: resRel
       double precision                          :: ti
       double precision                          :: tf
-
       integer                                   :: m
-      integer                                   :: RESTART
-      
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
       integer                                   :: a
@@ -1222,9 +1242,6 @@
             call cpu_time(time=tf)
             if(IOS_STATISTICS) 
      &      call runtime('Resolution lineaire', ti, tf)
-
-! FACTEUR DE RELAXATION
-!            NLS%dSOL = NLS%dSOL*0.5d0
 
 ! MISE-A-JOUR DE LA SOLUTION
             call NLSSolutionUpdate(NLS,err)
@@ -1448,47 +1465,37 @@
       message = ''
       
 ! INITIALISATION
-      if(.not. NLS%RESTART) call NLSTimeStepInitialize(NLS, err)
       time = getTime(NLS%TSD, err)
       
-
 ! BOUCLE TRANSITOIRE
-      do while (err == OK() .and. 
-     &          NLS%timeStep <= NLS%maxTimeStep .and. 
+      do while (err == OK() .and. NLS%timeStep <= NLS%maxTimeStep .and. 
      &          time <=  NLS%EndTime + 1.0d-4*getTimeStep(NLS%TSD, err))
-         if(.not. NLS%RESTART)then
 
-
-            write(IOS_STDOUT,*)
-            write(IOS_STDOUT,*)
-            write(IOS_STDOUT,'(a)')
+         write(IOS_STDOUT,*)
+         write(IOS_STDOUT,*)
+         write(IOS_STDOUT,'(a)')
      &   '============================================================='
-            write(IOS_STDOUT,'(a,i0)')
+         write(IOS_STDOUT,'(a,i0)')
      &      'PAS DE TEMPS :  ', NLS%timeStep
-            write(IOS_STDOUT,'(a,e11.4)')
+         write(IOS_STDOUT,'(a,e11.4)')
      &      'TEMPS        : ', time
-            write(IOS_STDOUT,'(a)') 
+         write(IOS_STDOUT,'(a)') 
      &   '============================================================='
 ! RESOLUTION 
-            call cpu_time(time=ti)
-            call NLSNonLinearSolve(NLS, err)
-            call cpu_time(time=tf)
-            if(IOS_STATISTICS) 
-     &      call runtime('Resolution  non-lineaire', ti, tf)      
-     
-         else
-            err = CONVERGENCE
-         endif
-         
-         if(err == CONVERGENCE) then
-! TEMPORAIRE 
-! CALCUL DU DEPLAMXEENT DE F
-            if(.not. NLS%RESTART)then
+         call cpu_time(time=ti)
+         call NLSNonLinearSolve(NLS, err)
+         call cpu_time(time=tf)
+         if(IOS_STATISTICS) 
+     &      call runtime('Resolution  non-lineaire', ti, tf)
+
+! GESTION DE L'HISTORIQUE DE PREISACH
+         call NLSPreisach( NLS, NLS%timeStep, err )      
+
+! SOLUTION CONVERGEE
+         if(err == CONVERGENCE)then
+
 ! ECRITURE DE LA SOLUTION
-               call NLSWriteSolution(NLS, './sol/iter', err)
-            else
-               NLS%RESTART = .false.
-            endif
+            call NLSWriteSolution(NLS, './sol/iter', err)
                
 ! APPEL DE LA MISE A JOUR 
             NewtonFailure = .false.
@@ -1501,7 +1508,7 @@
                call DCOPY(NLS%nbDOF,NLS%SOL(1)%DP,1,NLS%SOL(2)%DP,1)
             else
                call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
-            end if
+            endif
 
             err = OK()
 
@@ -1511,11 +1518,11 @@
                write(IOS_STDOUT,'(a)')
      &         "Etat stationnaire atteint, fin des iterations."
             endif
-
             call NLSWriteSolution(NLS, './sol/iter', err)
             err = OK()
             return
             
+! SOLUTION NON CONVERGEE
          elseif(NLS%WithRestart)then 
 ! APPEL DE LA MISE A JOUR 
             NewtonFailure = .true.
@@ -1523,15 +1530,18 @@
 
 ! REINITIALISATION DE LA SOLUTION 
             call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
+         
          else
 ! ECRITURE DE LA SOLUTION ERRONEE
-            call NLSWriteSolution(NLS, './sol/error', err)
-            
+            call NLSWriteSolution(NLS, './sol/error', err)            
             err = FAILURE()
             call WriteErrMessage(err,'NLSSolveUnsteady')
             return
          endif 
       enddo
+
+! GESTION DE L'HISTORIQUE DE PREISACH
+      call NLSPreisach( NLS, NLS%timeStep-1, err )
 
       return
       end subroutine NLSSolveUnsteady
@@ -1547,6 +1557,7 @@
 ! VARIABLES
       integer                                   :: i
       double precision                          :: dt
+      logical                                   :: redemarrage
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
       
@@ -1562,26 +1573,16 @@
          call NSESolutionInitialize
      &   (
      &   NLS%NSE, NLS%maxTimeStep, NLS%timeStep, NLS%t, dt, NLS%SOL, 
-     &   NLS%RESTART, err
+     &   redemarrage, err
      &   )
-     
-         if(NLS%RESTART)then 
-            call setTimeStep(NLS%TSD, dt, err)
-         endif 
-         if(err /= 0) return
 #endif   
 #ifdef MAXWELL_
       case('MXE')
          call MXESolutionInitialize
      &   (
      &   NLS%MXE, NLS%maxTimeStep, NLS%timeStep, NLS%t, dt, NLS%SOL, 
-     &   NLS%RESTART, err
-     &   )
-     
-         if(NLS%RESTART)then 
-            call setTimeStep(NLS%TSD, dt, err)
-         endif 
-         if(err /= 0) return
+     &   redemarrage, err
+     &   )    
 #endif         
       case default
          err = INVALID_ARG_ERR()
@@ -1590,11 +1591,19 @@
          return
          
       end select
+
+      if( redemarrage )then 
+         call setTimeStep(NLS%TSD, dt, err)
+      elseif( NLS%unsteady )then
+         call NLSTimeStepInitialize(NLS, err)
+      endif 
       
       call TimeSchemeSetup(NLS%TSD,NLS%SOL,NLS%t,err)
       NLS%time = getTime(NLS%TSD,err)
                
+      if(err /= 0) return
       err = OK()
+
       return
       end subroutine NLSSolutionInitialize     
 !======================================================================!
@@ -1614,6 +1623,9 @@
       from = 'NLSSolutionUpdate'
       message = ''
       
+! FACTEUR DE RELAXATION
+!            NLS%dSOL = NLS%dSOL*0.5d0
+
 ! AJOUT DE LA CORRECTION 
       call DAPERMXPY(NLS%nbUnknown,1.d0,NLS%PERM,NLS%dSOL,NLS%SOL(1)%DP)
       
@@ -1846,7 +1858,76 @@
       return 
       end subroutine NLSWriteSolution
 !======================================================================!
+! GESTION DE L'HISTORIQUE DU MODELE DE PREISACH                        !
+!======================================================================! 
+      subroutine NLSPreisach(NLS, timeStep, err)
+      implicit none 
+! ARGUMENTS
+      type(NLSData), intent(inout)              :: NLS
+      integer, intent(in)                       :: timeStep
+      integer, intent(inout)                    :: err 
+      
+! VARIABLES
+      integer                                   :: SOC
+      character(len=CST_BUFFLEN)                :: from
+      character(len=CST_BUFFLEN)                :: message
+      
+! SATUT DE CONVERGENCE
+      SOC = err
+
+! INITIALISATION
+      from    = 'NLSPreisach'
+      message = ''
+
+! AIGUILLAGE 
+      select case(trim(NLS%equation))
+#ifdef NAVIER_STOKES_
+      case('NSE')
+         err = SOC
+         return
+#endif   
+#ifdef MAXWELL_
+      case('MXE')
+         if( usePreisach(NLS%PRD) )then
+
+! MISE A JOUR DE L'HISTORIQUE DE PREISACH
+            if( SOC==CONVERGENCE .or. SOC==STATIONARY )then
+               call MXUpdateGlobalPH( NLS%PRD, NLS%SOL(1)%DP, err )
+
+! ECRITURE DE L'HISTORIQUE DE PREISACH
+            elseif( err==DIVERGENCE .or. err==OK() )then
+               call MXWriteGlobalPH( NLS%PRD, timeStep, err )
+            
+            else
+               err = INVALID_ARG_ERR()
+               message = 'statut de convergence innatendu'
+               call WriteErrMessage(err, from, message)
+               return
+            endif
+
+            if( err/=0 )then
+               message = 'Erreur dans le traitement de l''historique'
+               call WriteErrMessage(err, from, message)
+               return
+            endif
+
+         else
+            err = SOC
+            return
+         endif
+#endif         
+      case default
+         err = INVALID_ARG_ERR()
+         message = 'Option de mise a jours inexistante'
+         call WriteErrMessage(err, from, message)
+         return         
+      end select
+         
+      err = SOC
+
+      return 
+      end subroutine NLSPreisach
+!======================================================================!
 !                                                                      !
 !======================================================================! 
       end module NonLinSolverMod   
-     

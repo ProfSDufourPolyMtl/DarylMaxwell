@@ -1,7 +1,12 @@
       module MX3DPreisachMod
+! BRANCHEMENT AU(X) MODULE(S) NECESSAIRE(S)
       use ErrorMod
-      use MeshMod
+      use IOStreamMod
+      use ElementMod
       use VectorialInterpolationMod
+      use MeshMod
+      use QuadratureMod
+      use TransformMod
       use ConstantMod
       implicit none
 
@@ -36,9 +41,9 @@
 ! LEBEDEV ORDRE 11                                                     !
 !======================================================================!
 ! NOMBRE D'ORIENTATIONS      
-      integer, parameter, private                   :: nSphQuad = 25
+      integer, parameter, private                   :: nbSphQuad = 25
 ! VECTEUR UNITAIRES DE CHACUNE DES ORIENTATIONS      
-      double precision, dimension(nSphQuad,3), parameter, private :: 
+      double precision, dimension(nbSphQuad,3), parameter, private :: 
      &  SphCoord = RESHAPE( (/
 
      &-9.522670168666455d-1,-1.666208811099151d-1, 2.557831319028984d-1,
@@ -71,9 +76,9 @@
      & 1.537802390931409d-1, 5.490232475185404d-1, 2.521536978649594d-2,
      & 4.204583782118954d-1
 
-     &  /) , (/ nSphQuad,3 /) )
+     &  /) , (/ nbSphQuad,3 /) )
 ! POIDS DE LA QUADRATURE
-      double precision, dimension(nSphQuad), parameter, private :: 
+      double precision, dimension(nbSphQuad), parameter, private :: 
      &  SphWeight = (/
 
      & 2.539682539682540d-2, 2.539682539682540d-2, 2.539682539682540d-2,
@@ -89,7 +94,7 @@
      &  /)
 ! TENSEURS DEFINIS COMME :
 ! SphTensor(i,:,:) = SphCoord(i,:) ⊗ SphCoord(i,:)
-      double precision, dimension(nSphQuad,3,3), parameter, private ::
+      double precision, dimension(nbSphQuad,3,3), parameter, private ::
      & SphTensor = RESHAPE( (/
 
      & 9.068124714121001d-1, 2.776251802184447d-2, 6.542501056605553d-2,
@@ -182,37 +187,37 @@
      & 2.364836193554358d-2, 3.014265263158045d-1, 6.358148734697323d-4,
      & 1.767852478085772d-1
      
-     & /) , (/ nSphQuad,3,3 /) )
+     & /) , (/ nbSphQuad,3,3 /) )
       
 !======================================================================!
 ! STRUCTURE DE DONNEES CONTENANT L'INFORMATION DU MATERIAU             !
 !======================================================================!
       type  :: AlphaBeta
          private
-         double precision, dimension(16)                    :: Param
-         double precision, dimension(-N0+1:N0-1)            :: alpha
-         double precision                                   :: da
+         double precision, dimension(16)              :: Param
+         double precision, dimension(-N0+1:N0-1)      :: alpha
+         double precision                             :: da
          double precision, dimension(-N0+1:N0-1,-N0+1:N0-1) :: F
          double precision, dimension(-N0+1:N0-1,-N0+1:N0-1) :: dFp
          double precision, dimension(-N0+1:N0-1,-N0+1:N0-1) :: dFm
-         double precision                                   :: dble2int
+         double precision                             :: dble2int
          logical                                      :: init = .false.
       end type AlphaBeta
 !======================================================================!
 ! POINTEUR VERS UN TYPE ALPHA BETA + PARAMETRES DU MATERIAU            !
 !======================================================================!
       type :: ABpointer
-        type(AlphaBeta), pointer                      :: AB => NULL()
+         type(AlphaBeta), pointer                     :: AB => NULL()
       end type ABpointer
 !======================================================================!
 ! STRUCTURE DE DONNEES CONTENANT L'HISTORIQUE                          !
 !======================================================================!
       type :: PreisachHistory
         private
-        double precision, dimension(nSphQuad)         :: lastH
-        double precision, dimension(nSphQuad)         :: lastMax
-        double precision, dimension(nSphQuad)         :: lastMin
-        integer(kind=2), dimension(nSphQuad)          :: nExtrema
+        double precision, dimension(3)                :: lastH
+        double precision, dimension(nbSphQuad)        :: lastMax
+        double precision, dimension(nbSphQuad)        :: lastMin
+        integer(kind=2), dimension(nbSphQuad)         :: nbExtrema
         integer(kind=1), dimension(:,:), allocatable  :: prevMax
         integer(kind=1), dimension(:,:), allocatable  :: prevMin
         logical                                       :: init = .false.
@@ -221,69 +226,201 @@
 ! POINTEUR VERS UN TYPE PREISACH HISTORY                               !
 !======================================================================!
       type :: PHpointer
-        type(PreisachHistory), pointer                :: PH => NULL()
+         type(PreisachHistory), pointer               :: PH => NULL()
       end type PHpointer
 !======================================================================!
 ! STRUCTURE DE DONNEES GLOBALE DU MODELE DE PREISACH                   !
 !======================================================================!
-      type :: PreisachData
-         type(PHpointer),dimension(:,:), allocatable  :: GlobalPH
-         type(ABpointer),dimension(:), allocatable    :: GlobalAB
-         logical, dimension(:), allocatable           :: usePreisach
-      end type PreisachData
+      type :: MXPreisachData
+         private
+! HISTORIQUE GLOBAL DE PREISACH
+         type(PHpointer),dimension(:,:), public,  
+     &      allocatable                               :: GlobalPH
+! FONCTIONS DU DOMAINE DE PREISACH
+         type(ABpointer),dimension(:), public, 
+     &      allocatable                               :: GlobalAB
+! GESTION DE L'UTILISATION DU MODELE
+         logical, dimension(:), public, allocatable   :: usePreisach
+! ELEMENT DE REFERENCE
+         type(ElementData), pointer                   :: ED     =>NULL()
+! MAILLLAGE 
+         type(MeshData), pointer                      :: MD     =>NULL()
+         integer                                      :: nbMaterial  = 0
+         integer                                      :: nbElement   = 0
+! QUADRATURE
+         type(QuadratureData), pointer                :: QD     =>NULL()
+         integer                                      :: nbQuad3D    = 0
+         double precision, dimension(:,:), pointer    :: Quad3D =>NULL()
+! INTERPOLANT VECTORIEL
+         type(VectInterp)                             :: HVI
+! LE CHAMP MAGNETIQUE
+         double precision,dimension(:), pointer       :: H      =>NULL()
+         double precision,dimension(:,:), pointer     :: Hk     =>NULL() 
+! SYSTEME LOCAL
+         integer, dimension(:), pointer            :: elNumbr   =>NULL()
+         double precision, dimension(:,:), pointer :: elVert    =>NULL()
+         integer, dimension(:), pointer            :: elVertInd =>NULL()
+         double precision, dimension(:), pointer   :: elEdgeSign=>NULL()
+! GESTION D'INITIALISATION 
+         logical                                :: INITIALIZED = .false.
+      end type MXPreisachData
 !======================================================================!
 ! FONCTIONS PRIVES                                                     !
 !======================================================================!
-      private                                       :: reSize
-      private                                       :: getIndex
-      private                                       :: interpF
-
+      private                             :: InitAlphaBeta
+      private                             :: isAlphaBetaInitialized
+      private                             :: InitPreisachHistory
+      private                             :: isPreisachHistInitialized
+      private                             :: MXPreisach
+      private                             :: UpdatePreisachHistory
+      private                             :: WritePreisachHistory
+      private                             :: ReadPreisachHistory
+      private                             :: clamp
+      private                             :: proji
+      private                             :: reSize
+      private                             :: getIndex
+      private                             :: interpF
       contains
 !======================================================================!
-! ALLOCATION DU VECTEUR GLOBAL ALPHA-BETA                              !
+!                                                                      !
 !======================================================================!
-      subroutine MX3DPreisachInitialize(PRD, nbMaterial, err)
+
+!======================================================================!
+!                                                                      !
+!                       SOUS ROUTINES GLOBALES                         !
+!                                                                      !
+!======================================================================!
+
+!======================================================================!
+! INITIALISATION DE LA STRUCTURE GLOBALE DE PREISACH                   !
+!======================================================================!
+      subroutine MXPreisachInitialize(PRD, MD, ED, QD, err)
       implicit none
 
 ! ARGUMENTS
-      type(PreisachData), intent(inout)             :: PRD
-      integer, intent(in)                           :: nbMaterial
-      integer, intent(inout)                        :: err
+      type(MXPreisachData), intent(inout)             :: PRD
+      type(MeshData), pointer, intent(inout)          :: MD
+      type(ElementData), pointer, intent(inout)       :: ED
+      type(QuadratureData), pointer, intent(inout)    :: QD
+      integer, intent(inout)                          :: err
 
-      integer :: i
+! VARIABLE(S)
+      character(len=16)                               :: HPsiType
 
-! ALLOCATION DES MATRICES DE POINTEURS
-      allocate(PRD%GlobalAB(nbMaterial), stat=err)
-      if(err==0) allocate(PRD%usePreisach(nbMaterial), stat=err)
+! GESTION DES ERREUR(S)
+      character(len=CST_BUFFLEN)                      :: from
+
+! INITIALISATION
+      from = 'MXPreisachInitialize'
+
+! CONNECTION AU MAILLAGE
+      if(associated(MD))then 
+         if(isMeshInitialized(MD))then 
+            PRD%MD => MD
+         else
+            err = FAILURE()
+            call WriteErrMessage(err, from, 'Maillage non initialise')
+         endif
+      else
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'Maillage => NULL()')
+      endif
+      PRD%nbMaterial = getMeshNbElTag(MD, err)
+      PRD%nbElement  = getMeshNbElement(MD, err)
+
+! CONNECTION A L'ELEMENT DE REFERENCE
+      if(associated(ED))then 
+         if(isElementInitialized(ED))then 
+            PRD%ED => ED
+         else
+            err = FAILURE()
+            call WriteErrMessage(err, from, 'Element non initialise')
+         endif
+      else
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'Element => NULL()')
+      endif
+      
+! CONNECTION AUX DONNEES D'INTEGRATION NUMERIQUE
+      if(associated(QD))then
+         if(isQuadratureInitialized(QD))then 
+            PRD%QD => QD
+         else
+            err = FAILURE()
+            call WriteErrMessage(err, from, 'Quadrature non initialise')
+         endif
+      else
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'Quadrature => NULL()')
+      endif
+      PRD%nbQuad3D = getQuadNbPoint(PRD%QD, 3, err)
+      call getQuadPoint(PRD%QD, 3, PRD%Quad3D,err)
+
+! ALLOCATION DES POINTEURS
+      allocate(PRD%H(MAXNBELDOF),stat=err)
+      if(err==0) allocate(PRD%Hk(3,MAXQUAD),stat=err)
+      if(err==0) allocate(PRD%elVertInd(MAXNBELDOF), stat=err)
+      if(err==0) allocate(PRD%elVert(3,MAXNBELDOF), stat=err)
+      if(err==0) allocate(PRD%elNumbr(MAXNBELDOF), stat=err)
+      if(err==0) allocate(PRD%elEdgeSign(MAXNBELDOF),stat=err)
       if(err/=0)then
          err = MEMORY_ERR()
-         call WriteErrMessage(err, 'MX3DPreisachInitialize')
+         call WriteErrMessage(err, from, 'memoire insuffisante')
+         return
+      endif
+      
+! INITIALISATION DES INTERPOLANTS
+      if(getVarDOF(PRD%ED,'H',err) > 0)then 
+         HPsiType = getVarInterpType(PRD%ED,'H',err)      
+         call newVI(PRD%HVI, PRD%Quad3D, PRD%nbQuad3D, HPsiType, err)
+      endif
+
+! ALLOCATION DES MATRICES DE POINTEURS
+      allocate(PRD%GlobalAB(PRD%nbMaterial), stat=err)
+      if(err==0) allocate(PRD%usePreisach(PRD%nbMaterial), stat=err)
+      if(err/=0)then
+         err = MEMORY_ERR()
+         call WriteErrMessage(err, from, 'memoire insuffisante')
          return
       endif
 
+! STATUT DE L'INITIALISATION
       PRD%usePreisach = .false.
+      PRD%INITIALIZED = .true.
 
       return
-      end subroutine MX3DPreisachInitialize
+      end subroutine MXPreisachInitialize
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      logical function isMXPreisachInitialized( PRD )
+      implicit none
+! ARGUMENTS
+      type(MXPreisachData), intent(inout)             :: PRD
+
+      isMXPreisachInitialized = PRD%INITIALIZED
+      return
+      end function isMXPreisachInitialized
 !======================================================================!
 ! INITIALISATION DES PROPRIETES DES MATERIAUX                          !
 !======================================================================!
-      subroutine InitializeGlobalAB(PRD, material, PQType, PQParam, err)
+      subroutine MXInitializeGlobalAB(PRD, material, PQType, PQParam,
+     &                                err)
       implicit none
 
 ! ARGUMENTS
-      type(PreisachData), intent(inout)             :: PRD
-      integer, intent(in)                           :: material
-      character(len=*), intent(in)                  :: PQType
-      double precision, dimension(:), intent(in)    :: PQParam
-      integer, intent(inout)                        :: err
+      type(MXPreisachData), intent(inout)             :: PRD
+      integer, intent(in)                             :: material
+      character(len=*), intent(in)                    :: PQType
+      double precision, dimension(:), intent(in)      :: PQParam
+      integer, intent(inout)                          :: err
 
       if( trim(PQtype)=='PREISACH' )then
          PRD%usePreisach(material) = .true.
          allocate( PRD%GlobalAB(material)%AB, stat=err )
          if(err /= 0)then
             err = MEMORY_ERR()
-            call WriteErrMessage(err, 'InitializeGlobalAB', 
+            call WriteErrMessage(err, 'MXInitializeGlobalAB', 
      &                           'memoire insuffisante')
             return
          endif
@@ -293,7 +430,328 @@
       endif
 
       return
-      end subroutine InitializeGlobalAB
+      end subroutine MXInitializeGlobalAB
+!======================================================================!
+! INITIALISATION DE L'HISTORIQUE                                       !
+!======================================================================!
+      subroutine MXInitializeGlobalPH( PRD, err )
+      implicit none
+
+! ARGUMENTS
+      type(MXPreisachData), intent(inout)             :: PRD
+      integer, intent(inout)                          :: err
+
+! VARIABLES
+      integer                                         :: e
+      integer                                         :: k
+      integer                                         :: material
+
+! GESTION DES ERREURS 
+      character(len=CST_BUFFLEN)                      :: from
+      character(len=CST_BUFFLEN)                      :: message = ''
+
+! INITIALISATION
+      from = 'MXInitializeGlobalPH'
+
+! ALLOCATION DE LA MATRICE DE POINTEURS
+      allocate(PRD%GlobalPH(PRD%nbElement,PRD%nbQuad3D), stat=err)
+      if(err/=0)then
+         err = MEMORY_ERR()
+         message = 'memoire insuffisante'
+         call WriteErrMessage(err, from, message)
+         return
+      endif
+
+      do e = 1, PRD%nbElement
+         material = getMeshElTag(PRD%MD,e,err)
+         
+         if( PRD%usePreisach(material) )then
+
+            do k = 1, PRD%nbQuad3D
+               allocate( PRD%GlobalPH(e,k)%PH, stat=err )
+               if(err/=0)then
+                  err = MEMORY_ERR()
+                  message = 'memoire insuffisante'
+                  call WriteErrMessage(err, from, message)
+                  return
+               endif
+               
+               call InitPreisachHistory( PRD%GlobalAB(material)%AB,
+     &                 PRD%GlobalPH(e,k)%PH, err)
+            enddo
+
+         endif
+
+      enddo
+
+      return
+      end subroutine MXInitializeGlobalPH
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine MXPreisachFinalize( PRD, err)
+      implicit none
+! ARGUMENT
+      type(MXPreisachData), intent(inout)             :: PRD
+      integer, intent(inout)                          :: err
+
+! VARIABLES
+      integer                                         :: e
+      integer                                         :: k
+      integer                                         :: nbMaterial
+      integer                                         :: nbElement
+      integer                                         :: nbQuad
+
+! VERIFICATION
+      if(.not. PRD%INITIALIZED)then
+         err = OK()
+         return
+      endif
+
+      call delVI(PRD%HVI, err)
+      nullify(PRD%ED)
+      nullify(PRD%MD)
+      nullify(PRD%QD)
+      nullify(PRD%Quad3D)
+
+      deallocate(PRD%H)
+      deallocate(PRD%Hk)
+      deallocate(PRD%elVertInd)
+      deallocate(PRD%elVert)
+      deallocate(PRD%elNumbr)
+      deallocate(PRD%elEdgeSign)
+
+      nullify(PRD%H)
+      nullify(PRD%Hk)
+      nullify(PRD%elVertInd)
+      nullify(PRD%elVert)
+      nullify(PRD%elNumbr)
+      nullify(PRD%elEdgeSign)
+
+! FINALISATION DE PREISACH HISTORY
+      if( usePreisach(PRD) )then
+         do e = 1, PRD%nbElement
+            do k = 1, PRD%nbQuad3D
+               if( associated(PRD%GlobalPH(e,k)%PH) )then
+                  deallocate(PRD%GlobalPH(e,k)%PH%prevMin)
+                  deallocate(PRD%GlobalPH(e,k)%PH%prevMax)
+                  deallocate(PRD%GlobalPH(e,k)%PH)
+                  nullify(PRD%GlobalPH(e,k)%PH)
+               endif
+            enddo
+         enddo
+         deallocate(PRD%GlobalPH)
+      endif
+
+    ! FINALISATION DE ALPHA BETA
+      do k = 1, PRD%nbMaterial
+         if( associated(PRD%GlobalAB(k)%AB) )then
+            deallocate(PRD%GlobalAB(k)%AB)
+            nullify(PRD%GlobalAB(k)%AB)
+            PRD%usePreisach(k) = .false.
+         endif
+      enddo
+      deallocate(PRD%GlobalAB)
+      deallocate(PRD%usePreisach)
+
+      PRD%INITIALIZED = .false.
+
+      err = OK()
+
+      return
+      end subroutine MXPreisachFinalize
+!======================================================================!
+! MISE A JOUR DE LA STRUCTURE CONTENANT L'HISTORIQUE DE PREISACH       !
+!======================================================================!
+      subroutine MXUpdateGlobalPH( PRD, SOL, err )
+      implicit none
+! ARGUMENTS
+      type(MXPreisachdata), intent(inout)             :: PRD
+      double precision, dimension(:), intent(in)      :: SOL
+      integer, intent(out)                            :: err
+
+! VARIABLE(S) 
+      integer                                         :: e 
+      integer                                         :: k
+      integer                                         :: material
+      integer                                         :: elNbEdge
+      double precision                                :: jac
+      double precision, dimension(3,3)                :: Bk
+
+! RECUPERATION DE DONNEES         
+      elNbEdge = getElNbEdge(PRD%ED,err)
+
+! BOUCLE SUR LES ELEMENTS
+      do e = 1, PRD%nbElement
+
+! RECUPERATION DU MATERIAUX
+         material = getMeshElTag(PRD%MD, e, err)
+         if( PRD%usePreisach(material) )then
+
+! ON VA CHERCHER LA NUMEROTATION LOCALE
+            call getMeshElNumbr(PRD%MD, e, PRD%elNumbr, err)
+            call getMeshElVertex(PRD%MD, e, PRD%elVert, err)
+            call getMeshElPeriodicVertInd(PRD%MD, e, PRD%elVertInd, err)
+
+! LA MATRICE DE TRANSFORMATION DES DERIVEES
+            call BkMat(PRD%elVert, Bk, jac, err)
+         
+            if(getVarDOF(PRD%ED, 'H', err) > 0)then      
+! L'ORIENTATION DES ARRETES
+               PRD%elEdgeSign(1:elNbEdge) = 
+     &            EdgeVectSign(PRD%ED, PRD%elVertInd)
+     
+! LES COEFFICIENTS 
+               call getElVarCoef(PRD%ED, 'H', PRD%elNumbr, SOL,
+     &                  PRD%H, err)
+
+! TRANSFORMATION DES INTERPOLANTS
+               call evalBkVI(PRD%HVI, Bk, PRD%elEdgeSign, err)
+
+! INTERPOLATION DE H EN TOUT POINT DE Quad
+               call InterpBkVI(PRD%HVI, PRD%H, PRD%Hk, err)
+            endif
+
+! MISE A JOUR DE L'HISTORIQUE LOCAL
+            do k = 1, PRD%nbQuad3D
+               call UpdatePreisachHistory( PRD%GlobalAB(material)%AB,
+     &                  PRD%GlobalPH(e,k)%PH, PRD%Hk(1:3,k), err )
+            enddo
+
+         endif
+
+      enddo      
+
+      return
+      end subroutine MXUpdateGlobalPH
+!======================================================================!
+! ECRITURE DE L'HISTORIQUE DE PREISACH                                 !
+!======================================================================!
+      subroutine MXWriteGlobalPH( PRD, iterNb, err )
+      implicit none
+! ARGUMENTS
+      type(MXPreisachdata), intent(inout)             :: PRD
+      integer, intent(in)                             :: iterNb
+      integer, intent(out)                            :: err
+
+! VARIABLE(S) 
+      integer                                         :: material
+      integer                                         :: e
+      integer                                         :: k
+
+! VERIFICATION D'UNE SOLUTION VALIDE
+      if( iterNb<0 )then
+         err = OK()
+         return
+      endif
+
+! VERIFICATION DE L'UTILISATION DU MODELE DE PREISACH
+      if(.not. usePreisach(PRD) )then
+         err = OK()
+         return
+      endif
+
+! ECRITURE DE L'HISTORIQUE
+      write(IOS_STDOUT,'(a)') "Ecriture de l'historique de Preisach"
+
+! ON REMPLACE LE FICHIER D'HISTORIQUE PRECEDENT
+      open(unit=IOS_GPH, file='Daryl.gph', status='replace')
+      write(IOS_GPH, '(i0)') iterNb
+      write(IOS_GPH, '(i0)') PRD%nbElement
+      write(IOS_GPH, '(i0)') PRD%nbQuad3D
+
+      do e = 1, PRD%nbElement
+         material = getMeshElTag(PRD%MD, e, err)
+         
+         if( PRD%usePreisach(material) )then
+            write(IOS_GPH,*)
+            do k = 1, PRD%nbQuad3D
+               call WritePreisachHistory( PRD%GlobalPH(e,k)%PH, err)
+            enddo
+         endif
+      enddo
+
+! FERMETURE DU FICHIER
+      close(IOS_GPH)
+
+      return
+      end subroutine MXWriteGlobalPH
+!======================================================================!
+! LECTURE DE L'HISTORIQUE DE PREISACH                                 !
+!======================================================================!
+      subroutine MXReadGlobalPH( PRD, iterNb, err )
+      implicit none
+! ARGUMENTS
+      type(MXPreisachdata), intent(inout)             :: PRD
+      integer, intent(in)                             :: iterNb
+      integer, intent(out)                            :: err
+
+! VARIABLE(S) 
+      integer                                         :: material
+      integer                                         :: e
+      integer                                         :: k
+      integer                                         :: iterNb_check
+      character(len=CST_BUFFLEN)                :: from
+      character(len=CST_BUFFLEN)                :: message = ''   
+
+! ECRITURE DE L'HISTORIQUE
+      write(IOS_STDOUT,'(a)') "Lecture de l'historique de Preisach"
+
+! INITIALISATION
+      from = 'MXReadGlobalPH'
+
+! ON REMPLACE LE FICHIER D'HISTORIQUE PRECEDENT
+      open(unit=IOS_GPH, file='Daryl.gph', status='old', action='read')
+      read(IOS_GPH,*) iterNb_check
+      if( iterNb /= iterNb_check )then
+         err = FAILURE()
+         message = 'Le fichier d''historique Daryl.gph ne correspond'//
+     &             ' pas a la solution de depart'
+         call WriteErrMessage(err,from, message)
+         return
+      endif   
+
+      read(IOS_GPH,*)
+      read(IOS_GPH,*)
+
+      do e = 1, PRD%nbElement
+         material = getMeshElTag(PRD%MD, e, err)
+         
+         if( PRD%usePreisach(material) )then
+            read(IOS_GPH,*)
+            do k = 1, PRD%nbQuad3D
+               call ReadPreisachHistory( PRD%GlobalPH(e,k)%PH, err)
+            enddo
+         endif
+      enddo
+
+! FERMETURE DU FICHIER
+      close(IOS_GPH)
+
+      return
+      end subroutine MXReadGlobalPH
+!======================================================================!
+! VERIFICATION DE L'UTILISATION DE PREISACH                            !
+!======================================================================!
+      logical function usePreisach( PRD )
+      implicit none
+! ARGUMENT(S)
+      type(MXPreisachData), intent(in)                  :: PRD
+
+      usePreisach = any(PRD%usePreisach)
+
+      return
+      end function usePreisach
+!======================================================================!
+!                                                                      !
+!======================================================================!
+
+!======================================================================!
+!                                                                      !
+!                        SOUS ROUTINES LOCALES                         !
+!                                                                      !
+!======================================================================!
+
 !======================================================================!
 ! INITIALISATION DU DOMAINE ALPHA-BETA                                 !
 !======================================================================!
@@ -425,126 +883,81 @@
 !======================================================================!
 ! INITIALISATION DE L'HISTORIQUE                                       !
 !======================================================================!
-      subroutine InitializeGlobalPH(PRD, MD, nbElement, nbQuad, err)
+      subroutine InitPreisachHistory(AB, PH, err)
       implicit none
 
 ! ARGUMENTS
-      type(PreisachData), intent(inout)             :: PRD
-      type(MeshData), intent(inout)                 :: MD
-      integer, intent(in)                           :: nbElement
-      integer, intent(in)                           :: nbQuad
-      integer, intent(inout)                        :: err
+      type(AlphaBeta),intent(inout)                   :: AB
+      type(PreisachHistory), intent(inout)            :: PH
+      integer, intent(out)                            :: err
 
 ! VARIABLES
-      integer                                       :: e
-      integer                                       :: k
-      integer                                       :: material
-      double precision, dimension(3)                :: InitialState
+      integer                                         :: i
+      integer                                         :: j
+      integer                                         :: pas
+      integer                                         :: offset
+      double precision                                :: proj
+      double precision, dimension(3)                  :: M 
+      double precision, dimension(3,3)                :: mu
+      double precision, dimension(3)                  :: InitialState    
 
-! VERIFICATION DE L'UTILISATION DU MODELE DE PREISACH
-      if(.not. any(PRD%usePreisach) )then
-         err = OK()
-         return
-      endif    
-
-! ALLOCATION DE LA MATRICE DE POINTEURS
-      allocate(PRD%GlobalPH(nbElement,nbQuad), stat=err)
-      if(err/=0)then
-         err = MEMORY_ERR()
-         call WriteErrMessage(err, 'InitializeGlobalPH')
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: message      = ''
+      
+! VERIFICATION DE L'INITIALISATION
+      if( .not. isAlphaBetaInitialized(AB) )then
+        message = 'AB non initialise'
+         err = FAILURE()
+         call WriteErrMessage(err, 'MXPreisach', message)
          return
       endif
 
-      do e = 1, nbElement
-         material = getMeshElTag(MD,e,err)
-         
-         if( PRD%usePreisach(material) )then
-            InitialState = PRD%GlobalAB(material)%AB%Param(3:5)
+! RECUPERATION DE LA DIRECTION DE SATURATION INITIALE
+      InitialState = AB%Param(3:5)  
 
-            do k = 1, nbQuad
-               allocate( PRD%GlobalPH(e,k)%PH, stat=err )
-               if(err /= 0)then
-                  err = MEMORY_ERR()
-                  call WriteErrMessage(err, 'InitializeGlobalPH',
-     &                                 'memoire insuffisante')
-                  return
-               endif
-               
-               call InitPreisachHistory( PRD%GlobalAB(material)%AB,
-     &              PRD%GlobalPH(e,k)%PH, InitialState, err)
-            enddo
-
-         endif
-
-      enddo
-
-      return
-      end subroutine InitializeGlobalPH
-!======================================================================!
-! INITIALISATION DE L'HISTORIQUE                                       !
-!======================================================================!
-      subroutine InitPreisachHistory(AB, PH, InitialState, err)
-      implicit none
-
-! ARGUMENTS
-      type(AlphaBeta),intent(inout)                 :: AB
-      type(PreisachHistory), intent(inout)          :: PH
-      double precision, dimension(3), intent(in)    :: InitialState
-      integer, intent(out)                          :: err
-
-! VARIABLES
-      integer                                       :: i
-      integer                                       :: j
-      integer                                       :: pas
-      integer                                       :: offset
-      double precision                              :: proj
-      double precision, dimension(3)                :: M 
-      double precision, dimension(3,3)              :: mu    
-
-      
-! INITIALISATION DE LA VALEUR DE CHAMP AU TEMPS PRECEDENT     
+! INITIALISATION DE LA VALEUR DE CHAMP AU TEMPS PRECEDENT
       PH%lastH = 0.0d0
 
 ! ALLOCATION DE LA MEMOIRE
-      allocate(PH%prevMax(nSphQuad,17), stat=err)
-      if(err==0) allocate(PH%prevMin(nSphQuad,17), stat=err)
+      allocate(PH%prevMax(nbSphQuad,17), stat=err)
+      if(err==0) allocate(PH%prevMin(nbSphQuad,17), stat=err)
       if(err /=0)then
          err = MEMORY_ERR()
          call WriteErrMessage(err, 'InitPreisachHistory')
          return
       endif
       
-      PH%prevMax(1:nSphQuad,1) =  N0-1
-      PH%prevMin(1:nSphQuad,1) = -N0+1
+      PH%prevMax(1:nbSphQuad,1) =  N0-1
+      PH%prevMin(1:nbSphQuad,1) = -N0+1
 
 ! CHANGEMENT AU STATUT DE L'INITIALISATION
       PH%init = .true.
 
 ! CAS DEMAGNETISE
-      PH%nExtrema(1:nSphQuad) = 17
+      PH%nbExtrema(1:nbSphQuad) = 17
       pas = 8
       offset = 2
-      do i = 1 , nSphQuad
+      do i = 1 , nbSphQuad
           do j = 2 , 15
               PH%prevMax(i,j) = (17-j)*pas + offset
               PH%prevMin(i,j) = (j-1)*pas - N0 + offset
           enddo
       enddo
-      PH%lastMax(1:nSphQuad) = AB%alpha( pas+offset )
-      PH%lastMin(1:nSphQuad) = AB%alpha( 15*pas-N0+offset)
+      PH%lastMax(1:nbSphQuad) = AB%alpha( pas+offset )
+      PH%lastMin(1:nbSphQuad) = AB%alpha( 15*pas-N0+offset)
 
 ! CAS SATURE DANS LA DIRECTION DONNEE PAR InitialState      
       if( .not. all(InitialState == (/ 0.0d0, 0.0d0, 0.0d0 /)) )then
-        do i = 1 , nSphQuad
+        do i = 1 , nbSphQuad
             proj = InitialState(1)*SphCoord(i,1) + 
      &             InitialState(2)*SphCoord(i,2) +
      &             InitialState(3)*SphCoord(i,3)
             if ( proj > 0 ) then
-                PH%nExtrema(i) = 3
+                PH%nbExtrema(i) = 3
                 PH%lastMax(i) = AB%alpha(N0-1)
                 PH%lastMin(i) = 0.0d0
             else if ( proj < 0 ) then
-                PH%nExtrema(i) = 3
+                PH%nbExtrema(i) = 3
                 PH%lastMax(i) = 0.0d0
                 PH%lastMin(i) = AB%alpha(-N0+1)
             endif
@@ -567,55 +980,95 @@
       return
       end function isPreisachHistInitialized
 !======================================================================!
-!                                                                      !
+! ALGORITHME PRINCIPAL DU MODELE DE PREISACH                           !
 !======================================================================!
-      subroutine MXPreisachFinalize( PRD, err)
+      subroutine MXPreisach( AB, PH, H, i, Hi, indHi, var )
       implicit none
-! ARGUMENT
-      type(PreisachData), intent(inout)             :: PRD
-      integer, intent(inout)                        :: err
+! ARGUMENTS
+      type(AlphaBeta), intent(inout)                :: AB
+      type(PreisachHistory), intent(inout)          :: PH
+      double precision, dimension(3), intent(in)    :: H
+      integer, intent(in)                           :: i
+      double precision, intent(out)                 :: Hi
+      double precision, intent(out)                 :: indHi 
+      integer, intent(out)                          :: var
 
 ! VARIABLES
-      integer                                       :: i
-      integer                                       :: k
-      integer                                       :: nbMaterial
-      integer                                       :: nbElement
-      integer                                       :: nbQuad
+      integer                                       :: j
+      double precision                              :: lastHi 
 
-! FINALISATION DE PREISACH HISTORY
-      if( any(PRD%usePreisach) )then
-         nbElement = size(PRD%GlobalPH,1)
-         nbQuad    = size(PRD%GlobalPH,2)
-         do i = 1, nbElement
-            do k = 1, nbQuad
-               if( associated(PRD%GlobalPH(i,k)%PH) )then
-                  deallocate(PRD%GlobalPH(i,k)%PH%prevMin)
-                  deallocate(PRD%GlobalPH(i,k)%PH%prevMax)
-                  deallocate(PRD%GlobalPH(i,k)%PH)
-                  nullify(PRD%GlobalPH(i,k)%PH)
+! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
+      Hi     = proji(H,i)
+      Hi     = clamp( Hi, AB%alpha(-N0+1), AB%alpha(N0-1) )
+      indHi  = getIndex( AB, Hi )
+
+! PROJECTION DU CHAMP PRECEDENT
+      lastHi = proji(PH%lastH,i)
+      lastHi = clamp( lastHi, AB%alpha(-N0+1), AB%alpha(N0-1) )    
+
+! CALCUL DES EXTREMA  
+! CHAMP CROISSANT
+      if( Hi > lastHi )then
+         var = 1
+         do j = PH%nbExtrema(i)-1, 0, -1
+! SATURATION
+            if( j == 0 )then
+                PH%nbExtrema(i) = 2
+                PH%lastMax(i) = AB%alpha( N0-1 )
+                PH%lastMin(i) = AB%alpha(-N0+1 )
+! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
+            else if( j==PH%nbExtrema(i)-1 )then
+               if( Hi<PH%lastMax(i) )then
+                  PH%nbExtrema(i) = j+2
+                  PH%prevMax(i,j) = NINT( getIndex(AB,PH%lastMax(i)) )
+                  PH%prevMin(i,j) = NINT( getIndex(AB,PH%lastMin(i)) )
+                  PH%lastMax(i) = Hi
+                  exit
                endif
-            enddo
+! WIPE-OUT
+            else if( indHi < DBLE(PH%prevMax(i,j)) )then
+               PH%nbExtrema(i) = j+2
+               PH%lastMax(i) = Hi
+               PH%lastMin(i) = AB%alpha( PH%prevMin(i,j) )
+               exit
+            endif
          enddo
 
-         deallocate(PRD%GlobalPH)
+! CHAMP DECROISSANT
+      else if( Hi < lastHi )then
+         var = -1
+         do j =  PH%nbExtrema(i)-1, 0, -1
+! SATURATION
+            if( j == 0 )then
+                PH%nbExtrema(i) = 2
+                PH%lastMax(i) = AB%alpha( N0-1 )
+                PH%lastMin(i) = AB%alpha(-N0+1 )
+! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
+            else if( j==PH%nbExtrema(i)-1 )then
+               if( Hi>PH%lastMin(i) )then
+                  PH%nbExtrema(i) = j+2
+                  PH%prevMax(i,j) = NINT( getIndex(AB,PH%lastMax(i)) )
+                  PH%prevMin(i,j) = NINT( getIndex(AB,PH%lastMin(i)) )
+                  PH%lastMin(i) = Hi
+                  exit
+               endif
+! WIPE-OUT
+            else if( indHi > DBLE(PH%prevMin(i,j)) )then
+               PH%nbExtrema(i) = j+2
+               PH%lastMax(i) = AB%alpha( PH%prevMax(i,j) )
+               PH%lastMin(i) = Hi
+               exit
+            endif
+         enddo
+
+! CHAMP INCHANGE  
+      else
+         var = 0
+      
       endif
 
-    ! FINALISATION DE ALPHA BETA
-      nbMaterial = size(PRD%GlobalAB,1)
-      do i = 1, nbMaterial
-         if( associated(PRD%GlobalAB(i)%AB) )then
-            deallocate(PRD%GlobalAB(i)%AB)
-            nullify(PRD%GlobalAB(i)%AB)
-            PRD%usePreisach(i) = .false.
-         endif
-      enddo
-      deallocate(PRD%GlobalAB)
-      deallocate(PRD%usePreisach)
-
-      err = OK()
-
       return
-      end subroutine MXPreisachFinalize
+      end subroutine MXPreisach
 !======================================================================!
 ! CALCUL DE LA PERMEABILITE                                            !
 !======================================================================!
@@ -663,13 +1116,10 @@
       mu(3,1:3) = (/ 0.0d0 , 0.0d0 , 1.0d0 /)
 
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-      do i = 1, nSphQuad
-
-! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi = SphCoord(i,1)*H(1)+SphCoord(i,2)*H(2)+SphCoord(i,3)*H(3)
+      do i = 1, nbSphQuad
 
 ! ALGORITHME DE PREISACH
-         call MXPreisach( AB, PH, i, Hi, indHi, var )
+         call MXPreisach( AB, PH, H, i, Hi, indHi, var )
 
 ! AJOUT DE LA CONTRIBUTION DE LA DERIVEE
          if( var == 1 )then
@@ -677,7 +1127,12 @@
             mu = mu + 2.0d0*SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
          elseif( var == -1 )then
             dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFm )
-            mu = mu + 2.0d0*SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)  
+            mu = mu + 2.0d0*SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
+         else
+            dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFp )
+            mu = mu + SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
+            dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFm )
+            mu = mu + SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
          endif
 
       enddo
@@ -748,6 +1203,7 @@
       integer, intent(out)                            :: err
 
 ! VARIABLES
+      type(PreisachHistory)                           :: PHoriginal
       integer                                         :: i
       integer                                         :: j
       double precision                                :: Hi
@@ -774,31 +1230,31 @@
         return
       endif
 
+! COPIE TEMPORAIRE DE L'HISTORIQUE
+      PHoriginal = PH
+
 ! INITIALISATION DE LA MAGNETISATION
       M = (/ 0.0d0 , 0.0d0 , 0.0d0 /)
 
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-      do i = 1, nSphQuad
-
-! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi = SphCoord(i,1)*H(1)+SphCoord(i,2)*H(2)+SphCoord(i,3)*H(3)
+      do i = 1, nbSphQuad
 
 ! ALGORITHME DE PREISACH
-         call MXPreisach( AB, PH, i, Hi, indHi, var )
+         call MXPreisach( AB, PH, H, i, Hi, indHi, var )
 
 ! CALCUL DE LA CONTRIBUTION A LA MAGNETISATION
          Mi = -AB%F(N0-1,-N0+1)
 
-         if( PH%nExtrema(i) == 2 )then
+         if( PH%nbExtrema(i) == 2 )then
             Mi = Mi + 2.0d0*AB%F( NINT(indHi), -N0+1 )
 
          else
             Mi = Mi + 2.0d0*( interpF( AB, Hi, PH%lastMin(i), AB%F  ) 
      &         + interpF( AB, PH%lastMax(i),
-     &           AB%alpha(PH%prevMin(i,PH%nExtrema(i)-2)), AB%F )
+     &           AB%alpha(PH%prevMin(i,PH%nbExtrema(i)-2)), AB%F )
      &         - interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%F ) )
 
-            do j = 2, PH%nExtrema(i)-2
+            do j = 2, PH%nbExtrema(i)-2
                Mi = Mi + 2.0d0*( AB%F(PH%prevMax(i,j),PH%prevMin(i,j-1)) 
      &            - AB%F(PH%prevMax(i,j),PH%prevMin(i,j)) )
             enddo
@@ -812,98 +1268,171 @@
 ! CALCUL DE LA DENSITE DE FLUX
       B = AB%Param(1)*(H+M)
 
-! GESTION DE LA MEMOIRE
-      call reSize( PH%prevMax, MAXVAL(PH%nExtrema)-2, err )
-      call reSize( PH%prevMin, MAXVAL(PH%nExtrema)-2, err )
+! RETOUR A L'HISTORIQUE DU TEMPS PRECEDENT
+      PH = PHoriginal
+
+      err = OK()
 
       return
       end subroutine PreisachB
 !======================================================================!
-! ALGORITHME PRINCIPAL DU MODELE DE PREISACH                           !
+! MISE A JOUR DE LA STRUCTURE CONTENANT L'HISTORIQUE                   !
 !======================================================================!
-      subroutine MXPreisach( AB, PH, i, Hi, indHi, var )
+      subroutine UpdatePreisachHistory( AB, PH, H, err )
       implicit none
 ! ARGUMENTS
-      type(AlphaBeta), intent(inout)                :: AB
-      type(PreisachHistory), intent(inout)          :: PH
-      integer, intent(in)                           :: i
-      double precision, intent(inout)               :: Hi
-      double precision, intent(out)                 :: indHi              
-      integer, intent(out)                          :: var
+      type(AlphaBeta), intent(inout)                  :: AB
+      type(PreisachHistory), intent(inout)            :: PH
+      double precision, dimension(3), intent(in)      :: H              
+      integer, intent(out)                            :: err
 
 ! VARIABLES
-      integer                                       :: j
+      integer                                         :: i
+      double precision                                :: Hi
+      double precision                                :: indHi
+      integer                                         :: var
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: message      = ''
       
-! CALCUL DES EXTREMA
-      if( Hi > AB%alpha( N0-1 ) ) Hi = AB%alpha( N0-1 )
-      if( Hi < AB%alpha(-N0+1 ) ) Hi = AB%alpha(-N0+1 )
-      indHi = getIndex( AB, Hi )
-
-! CHAMP CROISSANT
-      if( Hi > PH%lastH(i) )then
-         var = 1
-         do j = PH%nExtrema(i)-1, 0, -1
-! SATURATION
-            if( j == 0 )then
-                PH%nExtrema(i) = 2
-                PH%lastMax(i) = AB%alpha( N0-1 )
-                PH%lastMin(i) = AB%alpha(-N0+1 )
-! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
-            else if( j==PH%nExtrema(i)-1 )then
-               if( Hi<PH%lastMax(i) )then
-                  PH%nExtrema(i) = j+2
-                  PH%prevMax(i,j) = NINT( getIndex(AB,PH%lastMax(i)) )
-                  PH%prevMin(i,j) = NINT( getIndex(AB,PH%lastMin(i)) )
-                  PH%lastMax(i) = Hi
-                  exit
-               endif
-! WIPE-OUT
-            else if( indHi < DBLE(PH%prevMax(i,j)) )then
-               PH%nExtrema(i) = j+2
-               PH%lastMax(i) = Hi
-               PH%lastMin(i) = AB%alpha( PH%prevMin(i,j) )
-               exit
-            endif
-         enddo
-
-! CHAMP DECROISSANT
-      else if( Hi < PH%lastH(i) )then
-         var = -1
-         do j =  PH%nExtrema(i)-1, 0, -1
-! SATURATION
-            if( j == 0 )then
-                PH%nExtrema(i) = 2
-                PH%lastMax(i) = AB%alpha( N0-1 )
-                PH%lastMin(i) = AB%alpha(-N0+1 )
-! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
-            else if( j==PH%nExtrema(i)-1 )then
-               if( Hi>PH%lastMin(i) )then
-                  PH%nExtrema(i) = j+2
-                  PH%prevMax(i,j) = NINT( getIndex(AB,PH%lastMax(i)) )
-                  PH%prevMin(i,j) = NINT( getIndex(AB,PH%lastMin(i)) )
-                  PH%lastMin(i) = Hi
-                  exit
-               endif
-! WIPE-OUT
-            else if( indHi > DBLE(PH%prevMin(i,j)) )then
-               PH%nExtrema(i) = j+2
-               PH%lastMax(i) = AB%alpha( PH%prevMax(i,j) )
-               PH%lastMin(i) = Hi
-               exit
-            endif
-         enddo
-
-! CHAMP INCHANGE  
-      else
-         var = 0
-      
+! VERIFICATION DE L'INITIALISATION
+      if( .not. isAlphaBetaInitialized(AB) )then
+        message = 'AB non initialise'
+         err = FAILURE()
+         call WriteErrMessage(err, 'UpdatePreisachHistory', message)
+         return
       endif
 
+      if( .not. isPreisachHistInitialized(PH) )then
+         message = 'PH non initialise'
+         err = FAILURE()
+         call WriteErrMessage(err, 'UpdatePreisachHistory', message)
+        return
+      endif
+
+! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
+      do i = 1, nbSphQuad
+
+! ALGORITHME DE PREISACH
+         call MXPreisach( AB, PH, H, i, Hi, indHi, var )
+
+      enddo
+
 ! MISE A JOUR DE LA PRECEDENTE VALEUR DE CHAMP MAGNETIQUE
-      PH%lastH(i) = Hi
+      PH%lastH = H
+
+! GESTION DE LA MEMOIRE
+      call reSize( PH%prevMax, MAXVAL(PH%nbExtrema)-2, err )
+      call reSize( PH%prevMin, MAXVAL(PH%nbExtrema)-2, err )
 
       return
-      end subroutine MXPreisach
+      end subroutine UpdatePreisachHistory
+!======================================================================!
+! ÉCRITURE DE L'HISTORIQUE GLOBAL DE PREISACH                          !
+!======================================================================!
+      subroutine WritePreisachHistory( PH, err )
+      implicit none
+
+! ARGUMENTS
+      type(PreisachHistory), intent(inout)          :: PH
+      integer, intent(out)                          :: err
+
+! VARIABLES
+      integer                                       :: i
+      integer                                       :: j
+      character(len=16)                             :: int_format
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: message      = ''
+      
+! VERIFICATION DE L'INITIALISATION
+      if( .not. isPreisachHistInitialized(PH) )then
+         message = 'PH non initialise'
+         err = FAILURE()
+         call WriteErrMessage(err, 'WritePreisachHistory', message)
+         return
+      endif
+               
+! ECRITURE
+      write(IOS_GPH, '(i0)') size(PH%prevMax,2)
+      write(IOS_GPH,'(E23.16)') PH%lastH(1)
+      write(IOS_GPH,'(E23.16)') PH%lastH(2)
+      write(IOS_GPH,'(E23.16)') PH%lastH(3)
+      
+      do i = 1, nbSphQuad
+         
+         write(IOS_GPH, '(i0)') PH%nbExtrema(i)
+         write(IOS_GPH,'(E23.16)') PH%lastMax(i)
+         write(IOS_GPH,'(E23.16)') PH%lastMin(i)
+
+         if( PH%nbExtrema(i)>2)then
+            write(int_format,'(a1,i0,a3)') '(',PH%nbExtrema(i)-2,'i5)'
+            write(IOS_GPH,trim(int_format)) 
+     &         (PH%prevMax(i,j), j=1,PH%nbExtrema(i)-2)
+            write(IOS_GPH,trim(int_format))
+     &         (PH%prevMin(i,j), j=1,PH%nbExtrema(i)-2)
+         endif
+
+      enddo
+      
+      err = OK()
+
+      return
+      end subroutine WritePreisachHistory
+!======================================================================!
+! LECTURE DE L'HISTORIQUE GLOBAL DE PREISACH                           !
+!======================================================================!
+      subroutine ReadPreisachHistory( PH, err )
+      implicit none
+
+! ARGUMENTS
+      type(PreisachHistory), intent(inout)          :: PH
+      integer, intent(out)                          :: err
+
+! VARIABLES
+      integer                                       :: i
+      integer                                       :: j
+      integer                                       :: sizePrev
+      character(len=16)                             :: int_format
+                     
+! DEBUT DE LA LECTURE
+      read(IOS_GPH,*) sizePrev
+
+! ALLOCATION DE prevMin et prevMax
+      deallocate(PH%prevMax)
+      deallocate(PH%prevMin)
+      allocate( PH%PrevMax(nbSphQuad,sizePrev), stat=err )
+      if(err==0) allocate(PH%prevMin(nbSphQuad,sizePrev), stat=err )
+      if(err/=0)then
+         err = MEMORY_ERR()
+         call WriteErrMessage(err, 'ReadPreisachHistory')
+         return
+      endif
+
+      read(IOS_GPH,*) PH%lastH(1)
+      read(IOS_GPH,*) PH%lastH(2)
+      read(IOS_GPH,*) PH%lastH(3)
+      
+      do i = 1, nbSphQuad
+         
+         read(IOS_GPH,*) PH%nbExtrema(i)
+         read(IOS_GPH,*) PH%lastMax(i)
+         read(IOS_GPH,*) PH%lastMin(i)
+
+         if( PH%nbExtrema(i)>2)then
+            write(int_format,'(a1,i0,a3)') '(',PH%nbExtrema(i)-2,'i5)'
+            read(IOS_GPH,trim(int_format))
+     &         PH%prevMax(i,1:(PH%nbExtrema(i)-2)) 
+            read(IOS_GPH,trim(int_format))
+     &         PH%prevMin(i,1:(PH%nbExtrema(i)-2))
+         endif
+   
+      enddo
+      
+      err = OK()
+
+      return
+      end subroutine ReadPreisachHistory
 !======================================================================!
 ! GESTION DYNAMIQUE DE LA MEMOIRE ATTRIBUEE POUR L'HISTORIQUE          !
 !======================================================================!
@@ -984,6 +1513,39 @@
 
       return
       end subroutine reSize
+!======================================================================!
+! PROJECTION SUR L'ORIENTATION i                                       !
+!======================================================================!
+      function proji( H, i )
+      implicit none
+      double precision                              :: proji
+! ARGUMENTS
+      double precision, dimension(3)                :: H
+      integer                                       :: i  
+      
+      proji = SphCoord(i,1)*H(1)+SphCoord(i,2)*H(2)+SphCoord(i,3)*H(3)
+
+      return
+      end function proji
+!======================================================================!
+! CLAMP x ENTRE x0 ET x1                                               !
+!======================================================================!
+      function clamp( x, x0, x1 )
+      implicit none
+      double precision                              :: clamp
+! ARGUMENTS
+      double precision                              :: x, x0, x1
+      
+      if( x < x0 )then
+         clamp = x0
+      elseif( x > x1 )then
+         clamp = x1
+      else
+         clamp = x
+      endif
+
+      return
+      end function clamp
 !======================================================================!
 ! CALCUL DE L'INDEX LE PLUS PRES                                       !
 !======================================================================!
