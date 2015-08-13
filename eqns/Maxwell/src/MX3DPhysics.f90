@@ -520,7 +520,7 @@
       integer, intent(out)                            :: err
 
 ! VARIABLE(S)
-      integer                                   :: k
+      integer                                         :: k
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
