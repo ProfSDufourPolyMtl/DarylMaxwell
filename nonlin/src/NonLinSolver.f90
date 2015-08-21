@@ -63,6 +63,7 @@
       type(MXEData), pointer                    :: MXE         => NULL()
       type(MXPhysicsData), pointer              :: MXPD        => NULL()
       type(MXPreisachData), pointer             :: PRD         => NULL()
+      logical                                   :: writePH      =.false.
 #endif      
 
 ! DONNEES DU PROBLEME
@@ -1541,7 +1542,7 @@
       enddo
 
 ! GESTION DE L'HISTORIQUE DE PREISACH
-      call NLSPreisach( NLS, NLS%timeStep-1, err )
+      call NLSPreisach( NLS, NLS%timeStep, err )
 
       return
       end subroutine NLSSolveUnsteady
@@ -1892,12 +1893,19 @@
 
 ! MISE A JOUR DE L'HISTORIQUE DE PREISACH
             if( SOC==CONVERGENCE .or. SOC==STATIONARY )then
-               call MXUpdateGlobalPH( NLS%PRD, NLS%SOL(1)%DP, err )
+               NLS%writePH = .true.
+               call MXUpdateGlobalPH( NLS%PRD, NLS%SOL(1)%DP, 
+     &                  NLS%dSOLdt, err )
 
 ! ECRITURE DE L'HISTORIQUE DE PREISACH
             elseif( err==DIVERGENCE .or. err==OK() )then
-               call MXWriteGlobalPH( NLS%PRD, timeStep, err )
-            
+               if( NLS%writePH )then
+                  call MXWriteGlobalPH( NLS%PRD, timeStep-1, err )
+                  NLS%writePH = .false.
+               else
+                  err = SOC
+                  return
+               endif
             else
                err = INVALID_ARG_ERR()
                message = 'statut de convergence innatendu'

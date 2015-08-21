@@ -215,6 +215,7 @@
       type :: PreisachHistory
         private
         double precision, dimension(3)                :: lastH
+        double precision, dimension(3)                :: lastdHdt
         double precision, dimension(nbSphQuad)        :: lastMax
         double precision, dimension(nbSphQuad)        :: lastMin
         integer(kind=2), dimension(nbSphQuad)         :: nbExtrema
@@ -255,7 +256,9 @@
          type(VectInterp)                             :: HVI
 ! LE CHAMP MAGNETIQUE
          double precision,dimension(:), pointer       :: H      =>NULL()
-         double precision,dimension(:,:), pointer     :: Hk     =>NULL() 
+         double precision,dimension(:,:), pointer     :: Hk     =>NULL()
+         double precision,dimension(:), pointer       :: dHdt   =>NULL()
+         double precision,dimension(:,:), pointer     :: dHkdt  =>NULL()  
 ! SYSTEME LOCAL
          integer, dimension(:), pointer            :: elNumbr   =>NULL()
          double precision, dimension(:,:), pointer :: elVert    =>NULL()
@@ -359,6 +362,8 @@
 ! ALLOCATION DES POINTEURS
       allocate(PRD%H(MAXNBELDOF),stat=err)
       if(err==0) allocate(PRD%Hk(3,MAXQUAD),stat=err)
+      if(err==0) allocate(PRD%dHdt(MAXNBELDOF),stat=err)
+      if(err==0) allocate(PRD%dHkdt(3,MAXQUAD), stat=err)
       if(err==0) allocate(PRD%elVertInd(MAXNBELDOF), stat=err)
       if(err==0) allocate(PRD%elVert(3,MAXNBELDOF), stat=err)
       if(err==0) allocate(PRD%elNumbr(MAXNBELDOF), stat=err)
@@ -516,6 +521,8 @@
 
       deallocate(PRD%H)
       deallocate(PRD%Hk)
+      deallocate(PRD%dHdt)
+      deallocate(PRD%dHkdt)
       deallocate(PRD%elVertInd)
       deallocate(PRD%elVert)
       deallocate(PRD%elNumbr)
@@ -523,6 +530,8 @@
 
       nullify(PRD%H)
       nullify(PRD%Hk)
+      nullify(PRD%dHdt)
+      nullify(PRD%dHkdt)
       nullify(PRD%elVertInd)
       nullify(PRD%elVert)
       nullify(PRD%elNumbr)
@@ -563,11 +572,12 @@
 !======================================================================!
 ! MISE A JOUR DE LA STRUCTURE CONTENANT L'HISTORIQUE DE PREISACH       !
 !======================================================================!
-      subroutine MXUpdateGlobalPH( PRD, SOL, err )
+      subroutine MXUpdateGlobalPH( PRD, SOL, dSOLdt, err )
       implicit none
 ! ARGUMENTS
       type(MXPreisachdata), intent(inout)             :: PRD
       double precision, dimension(:), intent(in)      :: SOL
+      double precision, dimension(:), intent(in)      :: dSOLdt
       integer, intent(out)                            :: err
 
 ! VARIABLE(S) 
@@ -577,6 +587,9 @@
       integer                                         :: elNbEdge
       double precision                                :: jac
       double precision, dimension(3,3)                :: Bk
+
+! MISE A JOUR DE L'HISTORIQUE
+      write(IOS_STDOUT,'(a)') "Mise a jour de l'historique de Preisach"
 
 ! RECUPERATION DE DONNEES         
       elNbEdge = getElNbEdge(PRD%ED,err)
@@ -610,12 +623,21 @@
 
 ! INTERPOLATION DE H EN TOUT POINT DE Quad
                call InterpBkVI(PRD%HVI, PRD%H, PRD%Hk, err)
+
+               call getElVarCoef
+     &         (
+     &         PRD%ED,'H',PRD%elNumbr, dSOLdt, PRD%dHdt, err
+     &         )
+! INTERPOLATION DE LA DERIVEE 
+               call InterpBkVI(PRD%HVI, PRD%dHdt, PRD%dHkdt, err)
+
             endif
 
 ! MISE A JOUR DE L'HISTORIQUE LOCAL
             do k = 1, PRD%nbQuad3D
                call UpdatePreisachHistory( PRD%GlobalAB(material)%AB,
-     &                  PRD%GlobalPH(e,k)%PH, PRD%Hk(1:3,k), err )
+     &                  PRD%GlobalPH(e,k)%PH, PRD%Hk(1:3,k), 
+     &                  PRD%dHkdt(1:3,k), err )
             enddo
 
          endif
@@ -908,7 +930,7 @@
       if( .not. isAlphaBetaInitialized(AB) )then
         message = 'AB non initialise'
          err = FAILURE()
-         call WriteErrMessage(err, 'MXPreisach', message)
+         call WriteErrMessage(err, 'InitPreisachHistory', message)
          return
       endif
 
@@ -938,13 +960,13 @@
       pas = 8
       offset = 2
       do i = 1 , nbSphQuad
-          do j = 2 , 15
+          do j = 2 , 16
               PH%prevMax(i,j) = (17-j)*pas + offset
               PH%prevMin(i,j) = (j-1)*pas - N0 + offset
           enddo
       enddo
-      PH%lastMax(1:nbSphQuad) = AB%alpha( pas+offset )
-      PH%lastMin(1:nbSphQuad) = AB%alpha( 15*pas-N0+offset)
+      PH%lastMax(1:nbSphQuad) = 0.0d0
+      PH%lastMin(1:nbSphQuad) = 0.0d0
 
 ! CAS SATURE DANS LA DIRECTION DONNEE PAR InitialState      
       if( .not. all(InitialState == (/ 0.0d0, 0.0d0, 0.0d0 /)) )then
@@ -982,7 +1004,7 @@
 !======================================================================!
 ! ALGORITHME PRINCIPAL DU MODELE DE PREISACH                           !
 !======================================================================!
-      subroutine MXPreisach( AB, PH, H, i, Hi, indHi, var )
+      subroutine MXPreisach( AB, PH, H, i, Hi, indHi, var, rev )
       implicit none
 ! ARGUMENTS
       type(AlphaBeta), intent(inout)                :: AB
@@ -992,10 +1014,14 @@
       double precision, intent(out)                 :: Hi
       double precision, intent(out)                 :: indHi 
       integer, intent(out)                          :: var
+      logical, intent(out)                          :: rev
 
 ! VARIABLES
       integer                                       :: j
       double precision                              :: lastHi 
+
+! INITIALISATION DU RENVERSEMENT
+      rev = .false.
 
 ! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
       Hi     = proji(H,i)
@@ -1019,6 +1045,7 @@
 ! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
             else if( j==PH%nbExtrema(i)-1 )then
                if( Hi<PH%lastMax(i) )then
+                  rev = .true.
                   PH%nbExtrema(i) = j+2
                   PH%prevMax(i,j) = NINT( getIndex(AB,PH%lastMax(i)) )
                   PH%prevMin(i,j) = NINT( getIndex(AB,PH%lastMin(i)) )
@@ -1046,6 +1073,7 @@
 ! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
             else if( j==PH%nbExtrema(i)-1 )then
                if( Hi>PH%lastMin(i) )then
+                  rev = .true.
                   PH%nbExtrema(i) = j+2
                   PH%prevMax(i,j) = NINT( getIndex(AB,PH%lastMax(i)) )
                   PH%prevMin(i,j) = NINT( getIndex(AB,PH%lastMin(i)) )
@@ -1072,12 +1100,13 @@
 !======================================================================!
 ! CALCUL DE LA PERMEABILITE                                            !
 !======================================================================!
-      subroutine PreisachMu( AB, PH, H, mu, err )
+      subroutine PreisachMu( AB, PH, H, dHdt, mu, err )
       implicit none
 ! ARGUMENTS
       type(AlphaBeta), intent(inout)                  :: AB
       type(PreisachHistory), intent(inout)            :: PH
       double precision, dimension(3), intent(in)      :: H
+      double precision, dimension(3), intent(in)      :: dHdt
       double precision, dimension(3,3), intent(out)   :: mu
       integer, intent(out)                            :: err
 
@@ -1087,7 +1116,10 @@
       double precision                                :: Hi
       double precision                                :: indHi
       integer                                         :: var
+      logical                                         :: rev
       double precision                                :: dMidH
+      double precision                                :: dHidt1, dHidt2
+      double precision                                :: Cm, Cp
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                :: message      = ''
@@ -1096,14 +1128,14 @@
       if( .not. isAlphaBetaInitialized(AB) )then
         message = 'AB non initialise'
          err = FAILURE()
-         call WriteErrMessage(err, 'MXPreisach', message)
+         call WriteErrMessage(err, 'PreisachMu', message)
          return
       endif
 
       if( .not. isPreisachHistInitialized(PH) )then
         message = 'PH non initialise'
          err = FAILURE()
-         call WriteErrMessage(err, 'MXPreisach')
+         call WriteErrMessage(err, 'PreisachMu', message)
         return
       endif
 
@@ -1119,21 +1151,49 @@
       do i = 1, nbSphQuad
 
 ! ALGORITHME DE PREISACH
-         call MXPreisach( AB, PH, H, i, Hi, indHi, var )
+         call MXPreisach( AB, PH, H, i, Hi, indHi, var, rev )
+  
+! CAS DE CHANGEMENT DE DERIVEE PREMIERE
+         if( rev )then
+            dHidt1 = proji(PHoriginal%lastdHdt,i)
+            dHidt2 = proji(dHdt,i)
+            if( dHidt2 > dHidt1  )then
+               Cm = clamp(dHidt1/(dHidt1-dHidt2), 0.0d0, 1.0d0)
+               Cp = 1.0d0 - Cm
+            elseif( dHidt2 < dHidt1 )then
+               Cp = clamp(dHidt1/(dHidt1-dHidt2), 0.0d0, 1.0d0)
+               Cm = 1.0d0 - Cp
+            else
+               if(var>0)then
+               Cp = 1.0d0
+               Cm = 0.0d0
+               elseif(var<0)then
+               Cp = 0.0d0
+               Cm = 1.0d0
+               else
+               Cp = 0.5d0
+               Cm = 0.5d0
+               endif
+            endif
+            dMidH = 
+     &       Cp*interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%dFp)+
+     &       Cm*interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%dFm)
+         
+! ! CAS NORMAL
+         else
+            if(var>0)then
+               dMidH = interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%dFp)
+            elseif(var<0)then
+               dMidH = interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%dFm)
+            else
+               dMidH = 
+     &          0.5d0*interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%dFp)+
+     &          0.5d0*interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%dFm)
+            endif
+         endif
 
 ! AJOUT DE LA CONTRIBUTION DE LA DERIVEE
-         if( var == 1 )then
-            dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFp )
-            mu = mu + 2.0d0*SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
-         elseif( var == -1 )then
-            dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFm )
-            mu = mu + 2.0d0*SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
-         else
-            dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFp )
-            mu = mu + SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
-            dMidH = interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%dFm )
-            mu = mu + SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
-         endif
+         mu = mu + 2.0d0*SphTensor(i,1:3,1:3)*dMidH*SphWeight(i)
 
       enddo
 
@@ -1150,7 +1210,7 @@
 !======================================================================!
 ! CALCUL DE LA VARIATION DE MU POUR LA METHODE DE NEWTON               !
 !======================================================================!
-      subroutine DPreisachMu( AB, PH, HVI, k, H, dmu, err )
+      subroutine DPreisachMu( AB, PH, HVI, k, H, dHdt, dmu, err )
       implicit none 
 ! ARGUMENTS
       type(AlphaBeta), intent(inout)                  :: AB
@@ -1158,6 +1218,7 @@
       type(VectInterp), intent(in)                    :: HVI
       integer, intent(in)                             :: k
       double precision, dimension(:), intent(in)      :: H
+      double precision, dimension(:), intent(in)      :: dHdt
       double precision, dimension(:,:,:), intent(out) :: dmu
       integer, intent(out)                            :: err
 
@@ -1178,11 +1239,13 @@
       do i = 1, nbPhiH
 ! ON SHIFT A DROITE DE dU 
          call ShiftBkVI( HVI, CST_DU, H(1:3), i, k, HdUn(1:3), err )
-         call PreisachMu(AB, PH, HdUn(1:3), muP(1:3,1:3), err )
+         call PreisachMu( AB, PH, HdUn(1:3), dHdt(1:3), muP(1:3,1:3),
+     &                    err )
 
 ! ON SHIFT A GAUCHE DE dU 
          call ShiftBkVI( HVI,-CST_DU, H(1:3), i, k, HdUn(1:3), err )
-         call PreisachMu(AB, PH, HdUn(1:3), muM(1:3,1:3), err )
+         call PreisachMu( AB, PH, HdUn(1:3), dHdt(1:3), muM(1:3,1:3),
+     &                    err )
 
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE           
          dmu(i,1:3,1:3) = (muP - muM)*invDu           
@@ -1209,6 +1272,7 @@
       double precision                                :: Hi
       double precision                                :: indHi
       integer                                         :: var
+      logical                                         :: rev
       double precision                                :: Mi
       double precision, dimension(3)                  :: M
 
@@ -1219,14 +1283,14 @@
       if( .not. isAlphaBetaInitialized(AB) )then
         message = 'AB non initialise'
          err = FAILURE()
-         call WriteErrMessage(err, 'MXPreisach', message)
+         call WriteErrMessage(err, 'PreisachB', message)
          return
       endif
 
       if( .not. isPreisachHistInitialized(PH) )then
         message = 'PH non initialise'
          err = FAILURE()
-         call WriteErrMessage(err, 'MXPreisach')
+         call WriteErrMessage(err, 'PreisachB', message)
         return
       endif
 
@@ -1240,7 +1304,7 @@
       do i = 1, nbSphQuad
 
 ! ALGORITHME DE PREISACH
-         call MXPreisach( AB, PH, H, i, Hi, indHi, var )
+         call MXPreisach( AB, PH, H, i, Hi, indHi, var, rev )
 
 ! CALCUL DE LA CONTRIBUTION A LA MAGNETISATION
          Mi = -AB%F(N0-1,-N0+1)
@@ -1249,10 +1313,10 @@
             Mi = Mi + 2.0d0*AB%F( NINT(indHi), -N0+1 )
 
          else
-            Mi = Mi + 2.0d0*( interpF( AB, Hi, PH%lastMin(i), AB%F  ) 
-     &         + interpF( AB, PH%lastMax(i),
-     &           AB%alpha(PH%prevMin(i,PH%nbExtrema(i)-2)), AB%F )
-     &         - interpF( AB, PH%lastMax(i), PH%lastMin(i), AB%F ) )
+            Mi = Mi + 2.0d0*( interpF(AB, Hi, PH%lastMin(i), AB%F) 
+     &         + interpF(AB, PH%lastMax(i),
+     &           AB%alpha(PH%prevMin(i,PH%nbExtrema(i)-2)), AB%F)
+     &         - interpF(AB, PH%lastMax(i), PH%lastMin(i), AB%F) )
 
             do j = 2, PH%nbExtrema(i)-2
                Mi = Mi + 2.0d0*( AB%F(PH%prevMax(i,j),PH%prevMin(i,j-1)) 
@@ -1278,12 +1342,13 @@
 !======================================================================!
 ! MISE A JOUR DE LA STRUCTURE CONTENANT L'HISTORIQUE                   !
 !======================================================================!
-      subroutine UpdatePreisachHistory( AB, PH, H, err )
+      subroutine UpdatePreisachHistory( AB, PH, H, dHdt, err )
       implicit none
 ! ARGUMENTS
       type(AlphaBeta), intent(inout)                  :: AB
       type(PreisachHistory), intent(inout)            :: PH
-      double precision, dimension(3), intent(in)      :: H              
+      double precision, dimension(3), intent(in)      :: H
+      double precision, dimension(3), intent(in)      :: dHdt           
       integer, intent(out)                            :: err
 
 ! VARIABLES
@@ -1291,6 +1356,7 @@
       double precision                                :: Hi
       double precision                                :: indHi
       integer                                         :: var
+      logical                                         :: rev
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                :: message      = ''
@@ -1314,12 +1380,13 @@
       do i = 1, nbSphQuad
 
 ! ALGORITHME DE PREISACH
-         call MXPreisach( AB, PH, H, i, Hi, indHi, var )
+         call MXPreisach( AB, PH, H, i, Hi, indHi, var, rev )
 
       enddo
 
 ! MISE A JOUR DE LA PRECEDENTE VALEUR DE CHAMP MAGNETIQUE
-      PH%lastH = H
+      PH%lastH    = H
+      PH%lastdHdt = dHdt
 
 ! GESTION DE LA MEMOIRE
       call reSize( PH%prevMax, MAXVAL(PH%nbExtrema)-2, err )
@@ -1358,6 +1425,9 @@
       write(IOS_GPH,'(E23.16)') PH%lastH(1)
       write(IOS_GPH,'(E23.16)') PH%lastH(2)
       write(IOS_GPH,'(E23.16)') PH%lastH(3)
+      write(IOS_GPH,'(E23.16)') PH%lastdHdt(1)
+      write(IOS_GPH,'(E23.16)') PH%lastdHdt(2)
+      write(IOS_GPH,'(E23.16)') PH%lastdHdt(3)
       
       do i = 1, nbSphQuad
          
@@ -1394,6 +1464,9 @@
       integer                                       :: j
       integer                                       :: sizePrev
       character(len=16)                             :: int_format
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                :: message      = ''
                      
 ! DEBUT DE LA LECTURE
       read(IOS_GPH,*) sizePrev
@@ -1404,14 +1477,18 @@
       allocate( PH%PrevMax(nbSphQuad,sizePrev), stat=err )
       if(err==0) allocate(PH%prevMin(nbSphQuad,sizePrev), stat=err )
       if(err/=0)then
+         message = 'memoire insuffisante'
          err = MEMORY_ERR()
-         call WriteErrMessage(err, 'ReadPreisachHistory')
+         call WriteErrMessage(err, 'ReadPreisachHistory', message)
          return
       endif
 
       read(IOS_GPH,*) PH%lastH(1)
       read(IOS_GPH,*) PH%lastH(2)
       read(IOS_GPH,*) PH%lastH(3)
+      read(IOS_GPH,*) PH%lastdHdt(1)
+      read(IOS_GPH,*) PH%lastdHdt(2)
+      read(IOS_GPH,*) PH%lastdHdt(3)
       
       do i = 1, nbSphQuad
          
@@ -1465,8 +1542,9 @@
 ! RETOUR A LA TAILLE MINIMALE           
          allocate( tempMatrix(currentSize(1),DEFAULT_SIZE), stat=err )
          if(err /=0)then
+            message = 'memoire insuffisante'
             err = MEMORY_ERR()
-            call WriteErrMessage(err, 'Preisach_reSize')
+            call WriteErrMessage(err, 'Preisach.reSize', message)
             return
          endif
          tempMatrix(1:currentSize(1),1:jMax) = 
@@ -1490,8 +1568,9 @@
          allocate( tempMatrix(currentSize(1),
      &      currentSize(2)+DEFAULT_SIZE), stat=err )
          if(err /=0)then
+            message = 'memoire insuffisante'
             err = MEMORY_ERR()
-            call WriteErrMessage(err, 'Preisach_reSize')
+            call WriteErrMessage(err, 'Preisach.reSize', message)
             return
          endif
          tempMatrix(1:currentSize(1),1:jMax) =
@@ -1501,8 +1580,9 @@
          allocate( DynamicMatrix(currentSize(1),
      &      currentSize(2)+DEFAULT_SIZE), stat=err )
          if(err /=0)then
+            message = 'memoire insuffisante'
             err = MEMORY_ERR()
-            call WriteErrMessage(err, 'Preisach_reSize')
+            call WriteErrMessage(err, 'Preisach.reSize', message)
             return
          endif
          DynamicMatrix(1:currentSize(1),1:jMax) =

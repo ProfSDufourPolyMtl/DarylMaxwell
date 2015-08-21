@@ -793,7 +793,7 @@
       double precision, intent(in)                 :: time
       double precision, dimension(:), intent(in)   :: SOL
       double precision, dimension(:), intent(in)   :: dSOLdt
-      double precision                             :: SOLCj
+      double precision, intent(in)                 :: SOLCj
       integer, dimension(:), intent(in)            :: PERM
       logical, intent(in)                          :: diff
       double precision, dimension(:), intent(inout):: dSOL 
@@ -907,8 +907,8 @@
 
       call MXPermeability
      &     (
-     &     MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk, MXE%muk,
-     &     diff, err
+     &     MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk, MXE%dHkdt, 
+     &     MXE%muk, diff, err
      &     )
   
       call MXGradPermeability
@@ -925,7 +925,7 @@
          call MXDPermeability
      &   (
      &   MXE%PD, MXE%PRD, ElTag, e, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
-     &   MXE%Hk, MXE%dmuk, err
+     &   MXE%Hk, MXE%dHkdt, MXE%dmuk, err
      &   )
      
          call MXDGradPermeability

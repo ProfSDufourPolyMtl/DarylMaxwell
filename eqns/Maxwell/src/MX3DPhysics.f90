@@ -54,12 +54,12 @@
       subroutine MXPhysicsInitialize( PD, nbMaterial, err )
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)        :: PD
-      integer, intent(in)                       :: nbMaterial
-      integer, intent(out)                      :: err
+      type(MXPhysicsData), intent(inout)              :: PD
+      integer, intent(in)                             :: nbMaterial
+      integer, intent(out)                            :: err
       
 ! VARIABLES
-      integer                                   :: material 
+      integer                                         :: material 
       
 ! ALLOCATION 
       allocate(PD%mu(nbMaterial+1), stat=err)
@@ -93,12 +93,12 @@
      &                         err)
       implicit none 
 ! ARGUMENT
-      type(MXPhysicsData), intent(inout)        :: PD
-      character(len=*), intent(in)              :: name
-      integer, intent(in)                       :: material
-      character(len=*), intent(in)              :: PQType
-      double precision, dimension(:), intent(in):: PQParam
-      integer, intent(out)                      :: err                     
+      type(MXPhysicsData), intent(inout)              :: PD
+      character(len=*), intent(in)                    :: name
+      integer, intent(in)                             :: material
+      character(len=*), intent(in)                    :: PQType
+      double precision, dimension(:), intent(in)      :: PQParam
+      integer, intent(out)                            :: err                     
       
 ! VERIFICATION
       if(material > PD%nbMaterial)then 
@@ -135,7 +135,7 @@
       logical function isMXPhysicsInitialized( PD )
       implicit none
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
+      type(MXPhysicsData), intent(inout)                 :: PD
 
       isMXPhysicsInitialized = PD%INITIALIZED
       return
@@ -146,8 +146,8 @@
       subroutine MXPhysicsFinalize( PD, err )
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
-      integer, intent(out)                            :: err 
+      type(MXPhysicsData), intent(inout)                 :: PD
+      integer, intent(out)                               :: err 
       
 ! FINALISATION 
       deallocate(PD%mu)
@@ -168,22 +168,23 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXPermeability( PD, PRD, material, e, n, Hk, muk, diff,
-     &                           err)
+      subroutine MXPermeability( PD, PRD, material, e, n, Hk, dHkdt, 
+     &                           muk, diff, err)
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
-      type(MXPreisachData), intent(inout)             :: PRD
-      integer, intent(in)                             :: material
-      integer, intent(in)                             :: e
-      integer, intent(in)                             :: n
-      double precision, dimension(:,:), intent(in)    :: Hk
-      double precision, dimension(:,:,:), intent(out) :: muk
-      logical, intent(in)                             :: diff
-      integer, intent(out)                            :: err
+      type(MXPhysicsData), intent(inout)                 :: PD
+      type(MXPreisachData), intent(inout)                :: PRD
+      integer, intent(in)                                :: material
+      integer, intent(in)                                :: e
+      integer, intent(in)                                :: n
+      double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(in)       :: dHkdt
+      double precision, dimension(:,:,:), intent(out)    :: muk
+      logical, intent(in)                                :: diff
+      integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                   :: k   
+      integer                                            :: k   
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                :: message      = ''
@@ -241,7 +242,7 @@
          do k = 1, n
             call PreisachMu(
      &         PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, 
-     &         Hk(1:3,k), muk(1:3,1:3,k), err )
+     &         Hk(1:3,k), dHkdt(1:3,k), muk(1:3,1:3,k), err )
          enddo
 
 ! EXEMPLE NEW MODEL
@@ -265,7 +266,7 @@
 !                                                                      !
 !======================================================================!
       subroutine MXDPermeability( PD, PRD, material, e, m, n, HVI, Hk, 
-     &                            dmuk, err )
+     &                            dHkdt, dmuk, err )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
@@ -276,6 +277,7 @@
       integer, intent(in)                                :: n
       type(VectInterp), intent(in)                       :: HVI
       double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(in)       :: dHkdt
       double precision, dimension(:,:,:,:), intent(out)  :: dmuk
       integer, intent(out)                               :: err
       
@@ -329,7 +331,7 @@
          do k = 1, n
             call DPreisachMu(
      &         PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, HVI, k, 
-     &         Hk(1:3,k), dmuk(1:m,1:3,1:3,k), err )
+     &         Hk(1:3,k), dHkdt(1:3,k), dmuk(1:m,1:3,1:3,k), err )
          enddo
 
 ! EXEMPLE NEW MODEL
@@ -364,7 +366,7 @@
       integer, intent(out)                              :: err
 
 ! VARIABLE(S)
-      integer                                   :: k   
+      integer                                            :: k   
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -442,7 +444,7 @@
       integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                   :: k   
+      integer                                            :: k   
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -510,17 +512,17 @@
      &                          err )
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
-      type(MXPreisachData), intent(inout)             :: PRD
-      integer, intent(in)                             :: material
-      integer, intent(in)                             :: e
-      integer, intent(in)                             :: n
-      double precision, dimension(:,:), intent(in)    :: Hk
-      double precision, dimension(:,:), intent(out)   :: ChampBk
-      integer, intent(out)                            :: err
+      type(MXPhysicsData), intent(inout)                 :: PD
+      type(MXPreisachData), intent(inout)                :: PRD
+      integer, intent(in)                                :: material
+      integer, intent(in)                                :: e
+      integer, intent(in)                                :: n
+      double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(out)      :: ChampBk
+      integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                         :: k
+      integer                                            :: k
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -599,15 +601,15 @@
       subroutine MXResistivity( PD, material, n, CurlHk, rhok, err )
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
-      integer, intent(in)                             :: material
-      integer, intent(in)                             :: n
-      double precision, dimension(:,:), intent(in)    :: CurlHk
-      double precision, dimension(:,:,:), intent(out) :: rhok
-      integer, intent(out)                            :: err
+      type(MXPhysicsData), intent(inout)                 :: PD
+      integer, intent(in)                                :: material
+      integer, intent(in)                                :: n
+      double precision, dimension(:,:), intent(in)       :: CurlHk
+      double precision, dimension(:,:,:), intent(out)    :: rhok
+      integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                   :: k 
+      integer                                            :: k 
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -677,7 +679,7 @@
       integer, intent(out)                               :: err
       
 ! VARIABLE(S)
-      integer                                   :: k 
+      integer                                            :: k 
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
