@@ -918,7 +918,8 @@
 
       call MXResistivity
      &     (
-     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%CurlHk, MXE%rhok, err
+     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%CurlHk, MXE%rhok,
+     &     err
      &     )
 
       if(diff)then
@@ -936,7 +937,7 @@
      
          call MXDResistivity
      &   (
-     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
+     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
      &   MXE%CurlHk, MXE%drhok, err
      &   )
       endif

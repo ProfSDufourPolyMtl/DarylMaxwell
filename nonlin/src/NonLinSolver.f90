@@ -1619,16 +1619,18 @@
 ! VARIABLES
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
+      double precision                          :: relaxation
       
 ! INITIALISATION
       from = 'NLSSolutionUpdate'
       message = ''
       
 ! FACTEUR DE RELAXATION
-!            NLS%dSOL = NLS%dSOL*0.5d0
+      relaxation = 1.0d0
 
 ! AJOUT DE LA CORRECTION 
-      call DAPERMXPY(NLS%nbUnknown,1.d0,NLS%PERM,NLS%dSOL,NLS%SOL(1)%DP)
+      call DAPERMXPY( NLS%nbUnknown, relaxation, NLS%PERM, NLS%dSOL,
+     &     NLS%SOL(1)%DP)
       
 ! AIGUILLAGE 
       select case(trim(NLS%equation))

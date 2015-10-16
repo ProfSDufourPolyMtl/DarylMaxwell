@@ -167,6 +167,8 @@
       end subroutine MXPhysicsFinalize
 !======================================================================!
 !                                                                      !
+!                  CHOIX DU MODELE POUR LES PROPRIETES                 !
+!                                                                      !
 !======================================================================!
       subroutine MXPermeability( PD, PRD, material, e, n, Hk, dHkdt, 
      &                           muk, diff, err)
@@ -598,18 +600,20 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXResistivity( PD, material, n, CurlHk, rhok, err )
+      subroutine MXResistivity( PD, material, n, Hk, Jk, rhok, err )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
       integer, intent(in)                                :: material
       integer, intent(in)                                :: n
-      double precision, dimension(:,:), intent(in)       :: CurlHk
+      double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(in)       :: Jk
       double precision, dimension(:,:,:), intent(out)    :: rhok
       integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                            :: k 
+      integer                                            :: k
+      double precision                                   :: Jc
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -648,9 +652,87 @@
 ! RHO SUIVANT UNE LOI DE PUISSANCE
       case('POWERLAW')
          do k = 1, n
+            Jc = PD%rho(material)%PQParam(2)
             call PowerLawRho(
-     &         PD%rho(material)%PQParam, CurlHk(1:3,k), 
-     &         rhok(1:3,1:3,k), err )
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) POLYNOMIAL
+      case('POWERLAW_JCBPOLY')
+         do k = 1, n
+            Jc = JCBPOLY( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(4:8),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call PowerLawJCdeBRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k), 
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) EXPONENTIEL
+      case('POWERLAW_JCBEXP')
+         do k = 1, n
+            Jc = JCBEXP( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(4), PD%rho(material)%PQParam(5),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call PowerLawRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) KIM ANDERSON GENERALISE
+      case('POWERLAW_JCBKIM')
+         do k = 1, n
+            Jc = JCBKIM( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(4), PD%rho(material)%PQParam(5),
+     &         PD%rho(material)%PQParam(6), 
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call PowerLawRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION
+      case('PERCOLATION')  ! mettre alpha à la place de Jc0 avec Jc0 = alpha*Jc
+         do k = 1, n
+            Jc = PD%rho(material)%PQParam(2)
+            call PercolationRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) POLYNOMIAL
+      case('PERCOLATION_JCBPOLY')
+         do k = 1, n
+            Jc = JCBPOLY( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(5:9),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call PercolationRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) EXPONENTIEL
+      case('PERCOLATION_JCBEXP')
+         do k = 1, n
+            Jc = JCBEXP( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(5), PD%rho(material)%PQParam(6),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call PercolationRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) KIM ANDERSON GENERALISE
+      case('PERCOLATION_JCBKIM')
+         do k = 1, n
+            Jc = JCBKIM( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(5), PD%rho(material)%PQParam(6),
+     &         PD%rho(material)%PQParam(7), 
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call PercolationRho(
+     &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k),
+     &         err )
          enddo
 
       case default
@@ -665,7 +747,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXDResistivity( PD, material, m, n, HVI, CurlHk,
+      subroutine MXDResistivity( PD, material, m, n, HVI, Hk, Jk,
      &                           drhok, err )
       implicit none 
 ! ARGUMENTS
@@ -674,12 +756,14 @@
       integer, intent(in)                                :: m
       integer, intent(in)                                :: n
       type(VectInterp), intent(in)                       :: HVI
-      double precision, dimension(:,:), intent(in)       :: CurlHk
+      double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(in)       :: Jk
       double precision, dimension(:,:,:,:), intent(out)  :: drhok
       integer, intent(out)                               :: err
       
 ! VARIABLE(S)
-      integer                                            :: k 
+      integer                                            :: k
+      double precision                                   :: Jc
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -709,11 +793,89 @@
 
 ! RHO SUIVANT UNE LOI DE PUISSANCE
       case('POWERLAW')
-      do k = 1, n         
-         call DPowerLawRho(
-     &      PD%rho(material)%PQParam, HVI, k, CurlHk(1:3,k),
-     &      drhok(1:m,1:3,1:3,k), err )
-      enddo
+         do k = 1, n
+            Jc = PD%rho(material)%PQParam(2)
+            call DPowerLawRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) POLYNOMIAL
+      case('POWERLAW_JCBPOLY')
+         do k = 1, n
+            Jc = JCBPOLY( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(4:8),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call DPowerLawRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) EXPONENTIEL
+      case('POWERLAW_JCBEXP')
+         do k = 1, n
+            Jc = JCBEXP( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(4), PD%rho(material)%PQParam(5),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call DPowerLawRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) KIM ANDERSON GENERALISE
+      case('POWERLAW_JCBKIM')
+         do k = 1, n
+            Jc = JCBKIM( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(4), PD%rho(material)%PQParam(5),
+     &         PD%rho(material)%PQParam(6), 
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call DPowerLawRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION
+      case('PERCOLATION')  ! mettre alpha à la place de Jc0 avec Jc0 = alpha*Jc
+         do k = 1, n
+            Jc = PD%rho(material)%PQParam(2)
+            call DPercolationRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) POLYNOMIAL
+      case('PERCOLATION_JCBPOLY')
+         do k = 1, n
+            Jc = JCBPOLY( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(5:9),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call DPercolationRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) EXPONENTIEL
+      case('PERCOLATION_JCBEXP')
+         do k = 1, n
+            Jc = JCBEXP( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(5), PD%rho(material)%PQParam(6),
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call DPercolationRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
+
+! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) KIM ANDERSON GENERALISE
+      case('PERCOLATION_JCBKIM')
+         do k = 1, n
+            Jc = JCBKIM( PD%rho(material)%PQParam(2),
+     &         PD%rho(material)%PQParam(5), PD%rho(material)%PQParam(6),
+     &         PD%rho(material)%PQParam(7), 
+     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
+            call DPercolationRho(
+     &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
+     &         drhok(1:m,1:3,1:3,k), err )
+         enddo
 
       case default 
          drhok(1:m,1:3,1:3,1:n) = 0.0d0
@@ -725,6 +887,8 @@
       return
       end subroutine MXDResistivity
 !======================================================================!
+!                                                                      !
+!                  CALCUL DES PROPRIETES DES MATERIAUX                 !
 !                                                                      !
 !======================================================================!
       subroutine TanhMu( PQParam, Hk, muk, err )
@@ -979,32 +1143,24 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine PowerLawRho( PQParam, CurlHk, rhok, err )
+      subroutine PowerLawRho( PQParam, Jc, Jk, rhok, err )
       implicit none 
 ! ARGUMENTS
       double precision, dimension(:), intent(in)      :: PQParam
-      double precision, dimension(:), intent(in)      :: CurlHk
+      double precision, intent(in)                    :: Jc
+      double precision, dimension(:), intent(in)      :: Jk
       double precision, dimension(:,:), intent(out)   :: rhok
       integer, intent(out)                            :: err
       
 ! VARIABLE(S)
       double precision                          :: rho
-      double precision                          :: CurlHNorm
-      double precision                          :: E0, Jc, r
-      double precision                          :: rhoMin, rhoMax
+      double precision                          :: Ec, n
 
-      E0     = PQParam(1)
-      Jc     = PQParam(2)
-      r      = PQParam(3)
-      rhoMin = PQParam(4)
-      rhoMax = PQParam(5)
+      Ec     = PQParam(1)
+      n      = PQParam(3)
 
 ! CALCUL DE LA RESISTIVITE SELON LA LOI DE PUISSANCE
-      CurlHNorm = NORM2(CurlHk(1:3))
-      rho       = (CurlHNorm/abs(Jc))**(r-1.0d0)
-      rho       = E0*rho/abs(Jc)         
-      if(rho < rhoMin) rho = rhoMin
-      if(rho > rhoMax) rho = rhoMax
+      rho   = Ec/Jc*(NORM2(Jk(1:3))/Jc)**(n-1.0d0)        
               
       rhok(1,1:3) = (/ rho , 0.0d0 , 0.0d0 /)
       rhok(2,1:3) = (/ 0.0d0 , rho , 0.0d0 /)
@@ -1017,30 +1173,26 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine DPowerLawRho( PQParam, HVI, k, CurlHk, drhok, err )
+      subroutine DPowerLawRho( PQParam, Jc, HVI, k, Jk, drhok, err )
       implicit none 
 ! ARGUMENTS
       double precision, dimension(:), intent(in)         :: PQParam
+      double precision, intent(in)                       :: Jc
       type(VectInterp), intent(in)                       :: HVI
       integer, intent(in)                                :: k
-      double precision, dimension(:), intent(in)         :: CurlHk
+      double precision, dimension(:), intent(in)         :: Jk
       double precision, dimension(:,:,:), intent(out)    :: drhok
       integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                   :: i
-      integer                                   :: nbPhiH
+      integer                                   :: i, nbPhiH
       double precision                          :: invDu
-      double precision, dimension(3)            :: CurlHkdUn
+      double precision, dimension(3)            :: JkdUn
       double precision                          :: rhoM, rhoP, drho
-      double precision                          :: E0, Jc, r
-      double precision                          :: rhoMin, rhoMax
+      double precision                          :: Ec, n
 
-      E0     = PQParam(1)
-      Jc     = PQParam(2)
-      r      = PQParam(3)
-      rhoMin = PQParam(4)
-      rhoMax = PQParam(5)
+      Ec     = PQParam(1)
+      n      = PQParam(3)
 
 ! INITIALISATION
       invDu  = 0.5d0/CST_DU
@@ -1051,19 +1203,13 @@
       do i = 1, nbPhiH
 ! ON SHIFT A DROITE DE dU 
          call ShiftBkVICurl(
-     &      HVI, CST_DU, CurlHk(1:3), i, k, CurlHkdUn(1:3), err )
-         rhoP = (NORM2(CurlHkdUn)/abs(Jc))**(r-1.0d0)
-         rhoP = E0*rhoP/abs(Jc)
-         if(rhoP < rhoMin) rhoP = rhoMin
-         if(rhoP > rhoMax) rhoP = rhoMax
+     &      HVI, CST_DU, Jk(1:3), i, k, JkdUn(1:3), err )
+         rhoP = Ec/Jc*(NORM2(JkdUn)/Jc)**(n-1.0d0)
 
 ! ON SHIFT A GAUCHE DE dU 
          call ShiftBkVICurl(
-     &      HVI, -CST_DU, CurlHk(1:3), i, k, CurlHkdUn(1:3), err )
-         rhoM = (NORM2(CurlHkdUn)/abs(Jc))**(r-1.0d0)
-         rhoM = E0*rhoM/abs(Jc)
-         if(rhoM < rhoMin) rhoM = rhoMin
-         if(rhoM > rhoMax) rhoM = rhoMax
+     &      HVI, -CST_DU, Jk(1:3), i, k, JkdUn(1:3), err )
+         rhoM = Ec/Jc*(NORM2(JkdUn)/Jc)**(n-1.0d0)
 
 ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
          drho = (rhoP - rhoM)*invDu          
@@ -1074,7 +1220,168 @@
 
       err = OK()
       return
-      end subroutine DPowerLawRho 
+      end subroutine DPowerLawRho
+!======================================================================!
+!
+!======================================================================!
+      subroutine PercolationRho( PQParam, Jc, Jk, rhok, err )
+      implicit none 
+! ARGUMENTS
+      double precision, dimension(:), intent(in)      :: PQParam
+      double precision, intent(in)                    :: Jc
+      double precision, dimension(:), intent(in)      :: Jk
+      double precision, dimension(:,:), intent(out)   :: rhok
+      integer, intent(out)                            :: err
+      
+! VARIABLE(S)
+      double precision                          :: rho
+      double precision                          :: Ec, n, Jc0, JNorm
+
+      Ec     = PQParam(1)
+      n      = PQParam(3)
+      Jc0    = PQParam(4)*Jc
+
+! CALCUL DE LA RESISTIVITE SELON LA LOI DE PUISSANCE
+      JNorm = NORM2(Jk(1:3))
+      if( JNorm<Jc0 )then
+         rho = 0.0d0
+      else
+         rho = Ec * (JNorm/Jc0-1.0d0)**n / (JNorm*(Jc/Jc0-1.0d0)**n)
+      endif      
+              
+      rhok(1,1:3) = (/ rho , 0.0d0 , 0.0d0 /)
+      rhok(2,1:3) = (/ 0.0d0 , rho , 0.0d0 /)
+      rhok(3,1:3) = (/ 0.0d0 , 0.0d0 , rho /)
+         
+      err = OK()
+
+      return
+      end subroutine PercolationRho
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine DPercolationRho( PQParam, Jc, HVI, k, Jk, drhok, err )
+      implicit none 
+! ARGUMENTS
+      double precision, dimension(:), intent(in)         :: PQParam
+      double precision, intent(in)                       :: Jc
+      type(VectInterp), intent(in)                       :: HVI
+      integer, intent(in)                                :: k
+      double precision, dimension(:), intent(in)         :: Jk
+      double precision, dimension(:,:,:), intent(out)    :: drhok
+      integer, intent(out)                               :: err
+
+! VARIABLE(S)
+      integer                                   :: i
+      integer                                   :: nbPhiH
+      double precision                          :: invDu
+      double precision, dimension(3)            :: JkdUn
+      double precision                          :: rhoM, rhoP, drho
+      double precision                          :: Ec, n, Jc0, JNorm
+
+      Ec     = PQParam(1)
+      n      = PQParam(3)
+      Jc0    = PQParam(4)*Jc
+
+! INITIALISATION
+      invDu  = 0.5d0/CST_DU
+      
+! RECCUPERATION DU NB DE FONCTIONS D'INTERPOLATIONS
+      nbPhiH = getNbVI(HVI)
+
+      do i = 1, nbPhiH
+! ON SHIFT A DROITE DE dU 
+         call ShiftBkVICurl(
+     &      HVI, CST_DU, Jk(1:3), i, k, JkdUn(1:3), err )
+         JNorm = NORM2(JkdUn(1:3))
+         if( JNorm<Jc0 )then
+            rhoP = 0.0d0
+         else
+            rhoP = Ec * (JNorm/Jc0-1.0d0)**n / (JNorm*(Jc/Jc0-1.0d0)**n)
+         endif
+
+! ON SHIFT A GAUCHE DE dU 
+         call ShiftBkVICurl(
+     &      HVI, -CST_DU, Jk(1:3), i, k, JkdUn(1:3), err )
+         JNorm = NORM2(JkdUn(1:3))
+         if( JNorm<Jc0 )then
+            rhoM = 0.0d0
+         else
+            rhoM = Ec * (JNorm/Jc0-1.0d0)**n / (JNorm*(Jc/Jc0-1.0d0)**n)
+         endif
+
+! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
+         drho = (rhoP - rhoM)*invDu          
+         drhok(i,1,1:3) = (/ drho , 0.0d0 , 0.0d0 /)
+         drhok(i,2,1:3) = (/ 0.0d0 , drho , 0.0d0 /)
+         drhok(i,3,1:3) = (/ 0.0d0 , 0.0d0 , drho /)
+      enddo 
+
+      err = OK()
+      return
+      end subroutine DPercolationRho
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      double precision function JCBPOLY( Jsf, c, mu0, Hk )
+      implicit none 
+! ARGUMENT
+      double precision, intent(in)                 :: Jsf
+      double precision, dimension(5), intent(in)   :: c
+      double precision, intent(in)                 :: mu0
+      double precision, dimension(3), intent(in)   :: Hk
+
+! VARIABLES(S)
+      double precision                             :: BNorm 
+      
+      BNorm = mu0*NORM2(Hk(1:3))
+      JCBPOLY = Jsf*( 1.0d0 + BNorm*( c(1) + BNorm*( c(2) + 
+     &                BNorm*( c(3) +BNorm*( c(4) + BNorm*c(5) ) ) ) ) )
+      if( JCBPOLY < 0.1d0*Jsf ) JCBPOLY = 0.1d0*Jsf
+
+      return 
+      end function JCBPOLY
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      double precision function JCBEXP( Jsf, beta, B0, mu0, Hk )
+      implicit none 
+! ARGUMENT
+      double precision, intent(in)                 :: Jsf
+      double precision, intent(in)                 :: beta
+      double precision, intent(in)                 :: B0
+      double precision, intent(in)                 :: mu0
+      double precision, dimension(3), intent(in)   :: Hk
+
+! VARIABLES(S)
+      double precision                             :: BNorm 
+      
+      BNorm = mu0*NORM2(Hk(1:3))
+      JCBEXP = Jsf*EXP(-(BNorm/B0)**beta)
+
+      return 
+      end function JCBEXP
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      double precision function JCBKIM( Jsf, beta, gamma, B0, mu0, Hk )
+      implicit none 
+! ARGUMENT
+      double precision, intent(in)                 :: Jsf
+      double precision, intent(in)                 :: beta
+      double precision, intent(in)                 :: gamma
+      double precision, intent(in)                 :: B0
+      double precision, intent(in)                 :: mu0
+      double precision, dimension(3), intent(in)   :: Hk
+
+! VARIABLES(S)
+      double precision                             :: BNorm   
+      
+      BNorm = mu0*NORM2(Hk(1:3))
+      JCBKIM = Jsf/( 1.0d0 +(BNorm/B0)**beta)**gamma
+
+      return 
+      end function JCBKIM
 !======================================================================!
 !                                                                      !
 !======================================================================!
