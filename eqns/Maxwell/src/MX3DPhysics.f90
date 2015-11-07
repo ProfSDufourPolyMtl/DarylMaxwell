@@ -664,7 +664,7 @@
             Jc = JCBPOLY( PD%rho(material)%PQParam(2),
      &         PD%rho(material)%PQParam(4:8),
      &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
-            call PowerLawJCdeBRho(
+            call PowerLawRho(
      &         PD%rho(material)%PQParam, Jc, Jk(1:3,k), rhok(1:3,1:3,k), 
      &         err )
          enddo
@@ -693,7 +693,7 @@
          enddo
 
 ! RHO SUIVANT UNE LOI DE PERCOLATION
-      case('PERCOLATION')  ! mettre alpha à la place de Jc0 avec Jc0 = alpha*Jc
+      case('PERCOLATION')
          do k = 1, n
             Jc = PD%rho(material)%PQParam(2)
             call PercolationRho(
@@ -835,7 +835,7 @@
          enddo
 
 ! RHO SUIVANT UNE LOI DE PERCOLATION
-      case('PERCOLATION')  ! mettre alpha à la place de Jc0 avec Jc0 = alpha*Jc
+      case('PERCOLATION')
          do k = 1, n
             Jc = PD%rho(material)%PQParam(2)
             call DPercolationRho(
@@ -1246,8 +1246,8 @@
       if( JNorm<Jc0 )then
          rho = 0.0d0
       else
-         rho = Ec * (JNorm/Jc0-1.0d0)**n / (JNorm*(Jc/Jc0-1.0d0)**n)
-      endif      
+         rho = Ec / JNorm * ((JNorm-Jc0)/(Jc-Jc0))**n
+      endif
               
       rhok(1,1:3) = (/ rho , 0.0d0 , 0.0d0 /)
       rhok(2,1:3) = (/ 0.0d0 , rho , 0.0d0 /)
