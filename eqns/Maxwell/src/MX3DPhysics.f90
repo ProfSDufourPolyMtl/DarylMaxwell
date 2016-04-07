@@ -2,18 +2,19 @@
       use ErrorMod
       use BlasAddonsMod
       use ConstantMod
+      use MX3DHistoryMod
       use MX3DPreisachMod
       use VectorialInterpolationMod
       
       implicit none 
-      integer, parameter                        :: MAXPARAM     = 16
+      integer, parameter                           :: MAXPARAM = 16
 
 !======================================================================!
 ! STRUCTURES DE DONNEES                                                !
 !======================================================================!
       type, private :: PhysicalProperty
-      character(len=16)                         :: PQType
-      double precision, dimension(MAXPARAM)     :: PQParam
+      character(len=32)                            :: PQType
+      double precision, dimension(MAXPARAM)        :: PQParam
       end type PhysicalProperty
 !======================================================================!
 !                                                                      !
@@ -21,20 +22,21 @@
       type :: MXPhysicsData
       private
 ! DONNEES PHYSIQUES DU PROBLEME
+
+! HISTORY
+      type(MXHistoryData), pointer                 :: HD       => NULL()
+
 ! NOMBRE DE MATERIAUX MAX
-      integer                                         :: nbMaterial
+      integer                                      :: nbMaterial
       
 ! PERMEABILITE
-      type(PhysicalProperty), dimension(:), pointer   :: mu    => NULL()
+      type(PhysicalProperty),dimension(:),pointer  :: mu       => NULL()
       
 ! DENSITE DE CHARGE
-      type(PhysicalProperty), dimension(:), pointer   :: rho   => NULL()
-
-! PERMITTIVITE  
-      type(PhysicalProperty), dimension(:), pointer   :: eps   => NULL()
+      type(PhysicalProperty),dimension(:),pointer  :: rho      => NULL()
 
 ! GESTION D'INITIALISATION 
-      logical                                   :: INITIALIZED  =.false.
+      logical                                   :: INITIALIZED = .false.
       end type MXPhysicsData
 !======================================================================!
 ! FONCTIONS PRIVEES                                                    !
@@ -51,23 +53,44 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXPhysicsInitialize( PD, nbMaterial, err )
+      subroutine MXPhysicsInitialize( PD, HD, nbMaterial, err )
       implicit none 
 ! ARGUMENTS
-      type(MXPhysicsData), intent(inout)              :: PD
-      integer, intent(in)                             :: nbMaterial
-      integer, intent(out)                            :: err
+      type(MXPhysicsData), intent(inout)           :: PD
+      type(MXHistoryData), pointer, intent(inout)  :: HD
+      integer, intent(in)                          :: nbMaterial
+      integer, intent(out)                         :: err
       
 ! VARIABLES
-      integer                                         :: material 
+      integer                                      :: material 
       
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: message  = ''
+      character(len=CST_BUFFLEN)                   :: from     = ''
+
+! INITIALISATION
+      from = 'MXPhysicsInitialize'
+
+! CONNECTION A LA STRUCTURE D'HISTORIQUE
+      if(associated(HD))then 
+         if(isMXHistoryInitialized(HD))then 
+            PD%HD => HD
+         else
+            err     = FAILURE()
+            message = 'Donnees de l''historique non initialisees'
+            call WriteErrMessage( err, from, message )
+         endif
+      else
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'History => NULL()')
+      endif
+
 ! ALLOCATION 
       allocate(PD%mu(nbMaterial+1), stat=err)
       if(err==0) allocate(PD%rho(nbMaterial+1), stat=err)
-      if(err==0) allocate(PD%eps(nbMaterial+1), stat=err)
       if(err /=0)then 
          err = MEMORY_ERR()
-         call WriteErrMessage(err, 'MXPhysicsInitialize')
+         call WriteErrMessage( err, from )
          return
       endif
       PD%nbMaterial = nbMaterial
@@ -78,8 +101,6 @@
          PD%mu(material)%PQParam(1:MAXPARAM)  = 1.0d0
          PD%rho(material)%PQType              = 'CONSTANT'
          PD%rho(material)%PQParam(1:MAXPARAM) = 1.0d0
-         PD%eps(material)%PQType              = 'CONSTANT'
-         PD%eps(material)%PQParam(1:MAXPARAM) = 1.0d0 
       enddo 
       PD%INITIALIZED = .true.
 
@@ -89,16 +110,16 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!      
-      subroutine MXPhysicsSet( PD, name, material, PQType , PQParam, 
-     &                         err)
+      subroutine MXPhysicsSet( PD, name, material, PQType, PQParam, 
+     &                         err )
       implicit none 
-! ARGUMENT
+! ARGUMENTS
       type(MXPhysicsData), intent(inout)              :: PD
       character(len=*), intent(in)                    :: name
       integer, intent(in)                             :: material
       character(len=*), intent(in)                    :: PQType
       double precision, dimension(:), intent(in)      :: PQParam
-      integer, intent(out)                            :: err                     
+      integer, intent(out)                            :: err                
       
 ! VERIFICATION
       if(material > PD%nbMaterial)then 
@@ -109,18 +130,24 @@
 
 ! CORPS DE LA FONCTION      
       select case(trim(name))
+
+   ! PERMEABILITE
       case('MU')         
          PD%mu(material)%PQType               = trim(PQType)
          PD%mu(material)%PQParam(1:MAXPARAM)  = PQParam(1:MAXPARAM)
+      
+      ! CAS PREISACH
+         if( trim(PQtype) == 'PREISACH' )then
+            call startRecording( PD%HD, material, PQType )
+            call InitializeAlphaBeta( material, PD%nbMaterial,
+     &         PQParam, err )
+         endif
    
+   ! RESISTIVITE
       case('RHO')
          PD%rho(material)%PQType              = trim(PQType)
          PD%rho(material)%PQParam(1:MAXPARAM) = PQParam(1:MAXPARAM)
-      
-      case('EPS')
-         PD%eps(material)%PQType              = trim(PQType)
-         PD%eps(material)%PQParam(1:MAXPARAM) = PQParam(1:MAXPARAM)
-         
+               
       case default
          err = INVALID_ARG_ERR()
          call WriteErrMessage(err, 'MXPhysicsSet')
@@ -152,11 +179,13 @@
 ! FINALISATION 
       deallocate(PD%mu)
       deallocate(PD%rho)
-      deallocate(PD%eps)
       
+      nullify(PD%HD)
       nullify(PD%mu)
       nullify(PD%rho)
-      nullify(PD%eps)
+      
+! DESALLOCATION DES DONNEES DU MODELE DE PREISACH
+      call FinalizeAlphaBeta( PD%nbMaterial, err )
       
       PD%nbMaterial = 0
       
@@ -170,37 +199,39 @@
 !                  CHOIX DU MODELE POUR LES PROPRIETES                 !
 !                                                                      !
 !======================================================================!
-      subroutine MXPermeability( PD, PRD, material, e, n, Hk, dHkdt, 
-     &                           muk, diff, err)
+      subroutine MXPermeability( PD, material, e, n, Hk, muk, err)
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
-      type(MXPreisachData), intent(inout)                :: PRD
       integer, intent(in)                                :: material
       integer, intent(in)                                :: e
       integer, intent(in)                                :: n
       double precision, dimension(:,:), intent(in)       :: Hk
-      double precision, dimension(:,:), intent(in)       :: dHkdt
       double precision, dimension(:,:,:), intent(out)    :: muk
-      logical, intent(in)                                :: diff
       integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                            :: k   
+      integer                                      :: k
+      type(VectorPreisach),dimension(:),pointer    :: VP => NULL() 
 
 ! GESTION DES ERREURS
-      character(len=CST_BUFFLEN)                :: message      = ''
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from = 'MXPermeability'
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
          err = FAILURE()
-         call WriteErrMessage(err, 'Permeability')
+         message = 'Donnees physiques non initialisees'
+         call WriteErrMessage( err, from )
          return
       endif
       
       if(material > PD%nbMaterial)then 
          err = DOMAIN_ERR()
-         call WriteErrMessage(err, 'Permeability')
+         call WriteErrMessage( err, from )
          return
       endif
 
@@ -241,11 +272,17 @@
 
 ! MODELE DE PREISACH 3D
       case('PREISACH')
+
+   ! RECUPERATION DE L'HISTORIQUE
+         call getVectorPreisach( PD%HD, VP, e, err )
+
+   ! CALCUL DE LA PERMEABILITE
          do k = 1, n
-            call PreisachMu(
-     &         PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, 
-     &         Hk(1:3,k), dHkdt(1:3,k), muk(1:3,1:3,k), err )
+            call PreisachMu( VP(k), Hk(1:3,k), muk(1:3,1:3,k), err )
          enddo
+
+   ! DEALLOCATION DU POINTEUR
+         nullify(VP)
 
 ! EXEMPLE NEW MODEL
 !      case('NEWMODEL')
@@ -258,8 +295,9 @@
       case default
          muk(1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
-         call WriteErrMessage(err, 'Permeability')
+         call WriteErrMessage( err, from )
         return
+
       end select
 
       return
@@ -267,35 +305,41 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXDPermeability( PD, PRD, material, e, m, n, HVI, Hk, 
-     &                            dHkdt, dmuk, err )
+      subroutine MXDPermeability( PD, material, e, m, n, HVI, Hk, 
+     &                            dmuk, err )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
-      type(MXPreisachData), intent(inout)                :: PRD
       integer, intent(in)                                :: material
       integer, intent(in)                                :: e
       integer, intent(in)                                :: m
       integer, intent(in)                                :: n
       type(VectInterp), intent(in)                       :: HVI
       double precision, dimension(:,:), intent(in)       :: Hk
-      double precision, dimension(:,:), intent(in)       :: dHkdt
       double precision, dimension(:,:,:,:), intent(out)  :: dmuk
       integer, intent(out)                               :: err
       
 ! VARIABLE(S)
-      integer                                            :: k   
+      integer                                      :: k
+      type(VectorPreisach),dimension(:),pointer    :: VP => NULL() 
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from = 'MXDPermeability'
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
          err = FAILURE()
-         call WriteErrMessage(err, 'DPermeability')
+         call WriteErrMessage( err, from )
          return
       endif
       
       if(material > PD%nbMaterial)then 
          err = DOMAIN_ERR()
-         call WriteErrMessage(err, 'MXPhysicsSet')
+         call WriteErrMessage( err, from )
          return
       endif
 
@@ -330,11 +374,18 @@
 
 ! MODELE DE PREISACH 3D
       case('PREISACH')
+
+   ! RECUPERATION DE L'HISTORIQUE
+         call getVectorPreisach( PD%HD, VP, e, err )
+
+   ! CALCUL DE LA PERMEABILITE
          do k = 1, n
-            call DPreisachMu(
-     &         PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, HVI, k, 
-     &         Hk(1:3,k), dHkdt(1:3,k), dmuk(1:m,1:3,1:3,k), err )
+            call DPreisachMu( VP(k), HVI, k, Hk(1:3,k),
+     &         dmuk(1:m,1:3,1:3,k), err )
          enddo
+
+   ! DEALLOCATION DU POINTEUR
+         nullify(VP)
 
 ! EXEMPLE NEW MODEL
 !       case('NEWMODEL')
@@ -510,32 +561,39 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXFluxDensity( PD, PRD, material, e, n, Hk, ChampBk,
+      subroutine MXFluxDensity( PD, material, e, n, Hk, Bk,
      &                          err )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
-      type(MXPreisachData), intent(inout)                :: PRD
       integer, intent(in)                                :: material
       integer, intent(in)                                :: e
       integer, intent(in)                                :: n
       double precision, dimension(:,:), intent(in)       :: Hk
-      double precision, dimension(:,:), intent(out)      :: ChampBk
+      double precision, dimension(:,:), intent(out)      :: Bk
       integer, intent(out)                               :: err
 
 ! VARIABLE(S)
-      integer                                            :: k
+      integer                                      :: k
+      type(VectorPreisach),dimension(:),pointer    :: VP => NULL() 
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from = 'MXFluxDensity'
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
          err = FAILURE()
-         call WriteErrMessage(err, 'FluxDensity')
+         call WriteErrMessage( err, from )
          return
       endif
 
       if(material > PD%nbMaterial)then 
          err = DOMAIN_ERR()
-         call WriteErrMessage(err, 'FluxDensity')
+         call WriteErrMessage( err, from )
          return
       endif
       
@@ -545,16 +603,16 @@
 ! MU CONSTANT ISOTROPE
       case('CONSTANT')
          do k = 1, n
-            ChampBk(1:3,k) = PD%mu(material)%PQParam(1)*Hk(1:3,k)
+            Bk(1:3,k) = PD%mu(material)%PQParam(1)*Hk(1:3,k)
          enddo
          err = OK()
          
 ! MU CONSTANT ANISOTROPE
       case('ANISOTROPE')
          do k = 1, n
-            ChampBk(1,k) = PD%mu(material)%PQParam(1)*Hk(1,k)
-            ChampBk(2,k) = PD%mu(material)%PQParam(2)*Hk(2,k)
-            ChampBk(3,k) = PD%mu(material)%PQParam(3)*Hk(3,k)
+            Bk(1,k) = PD%mu(material)%PQParam(1)*Hk(1,k)
+            Bk(2,k) = PD%mu(material)%PQParam(2)*Hk(2,k)
+            Bk(3,k) = PD%mu(material)%PQParam(3)*Hk(3,k)
          enddo
          err = OK()
 
@@ -562,37 +620,44 @@
       case('TANH')
          do k = 1, n
             call TanhB(
-     &         PD%mu(material)%PQParam, Hk(1:3,k), ChampBk(1:3,k), err )
+     &         PD%mu(material)%PQParam, Hk(1:3,k), Bk(1:3,k), err )
          enddo
 
 ! MU SUIVANT UNE LOI NORMALE
       case('NORMAL')
          do k = 1, n
             call NormalB(
-     &         PD%mu(material)%PQParam, Hk(1:3,k), ChampBk(1:3,k), err )
+     &         PD%mu(material)%PQParam, Hk(1:3,k), Bk(1:3,k), err )
          enddo
 
 ! MODELE DE PREISACH 3D
       case('PREISACH')
+
+   ! RECUPERATION DE L'HISTORIQUE
+         call getVectorPreisach( PD%HD, VP, e, err )
+
+   ! CALCUL DE LA PERMEABILITE
          do k = 1, n
-            call PreisachB(
-     &         PRD%GlobalAB(material)%AB, PRD%GlobalPH(e,k)%PH, 
-     &         Hk(1:3,k), ChampBk(1:3,k), err )
+            call PreisachB( VP(k), Hk(1:3,k), Bk(1:3,k), err )
          enddo
+
+   ! DEALLOCATION DU POINTEUR
+         nullify(VP)
 
 ! EXEMPLE NEW MODEL
 !       case('NEWMODEL')
 !          do k = 1, n
 !             call NewModelB(
-!      &         PD%mu(material)%PQParam, Hk(1:3,k), ChampBk(1:3,k), err )
+!      &         PD%mu(material)%PQParam, Hk(1:3,k), Bk(1:3,k), err )
 !          enddo
 !          err = OK()
          
       case default
-         ChampBk(1:3,1:n) = 0.0d0
+         Bk(1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
          call WriteErrMessage(err, 'FluxDensity')
-        return
+         return
+
       end select
       
       return 
@@ -971,12 +1036,12 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine TanhB( PQParam, Hk, ChampBk, err )
+      subroutine TanhB( PQParam, Hk, Bk, err )
       implicit none 
 ! ARGUMENTS
       double precision, dimension(:), intent(in)      :: PQParam      
       double precision, dimension(:), intent(in)      :: Hk
-      double precision, dimension(:), intent(out)     :: champBk
+      double precision, dimension(:), intent(out)     :: Bk
       integer, intent(out)                            :: err
       
 ! VARIABLE(S)
@@ -991,9 +1056,9 @@
 ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE SUIVANT TANGENTE HYPERBOLIQUE
       normH = NORM2(Hk(1:3));   
       if(normH < epsilon(1.0d0))then
-         ChampBk(1:3) = mu0*muMax*Hk(1:3)
+         Bk(1:3) = mu0*muMax*Hk(1:3)
       else
-         ChampBk(1:3) = mu0*( 1.0d0 + sigma*(muMax-1.0d0)*
+         Bk(1:3) = mu0*( 1.0d0 + sigma*(muMax-1.0d0)*
      &      TANH(normH/sigma)/normH )*Hk(1:3)
       endif
 
@@ -1082,12 +1147,12 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine NormalB( PQParam, Hk, ChampBk, err )
+      subroutine NormalB( PQParam, Hk, Bk, err )
       implicit none 
 ! ARGUMENTS
       double precision, dimension(:), intent(in)      :: PQParam      
       double precision, dimension(:), intent(in)      :: Hk
-      double precision, dimension(:), intent(out)     :: champBk
+      double precision, dimension(:), intent(out)     :: Bk
       integer, intent(out)                            :: err
       
 ! VARIABLE(S)
@@ -1102,9 +1167,9 @@
 ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE SUIVANT UNE LOI NORMALE
       normH = NORM2(Hk(1:3));   
       if(normH < epsilon(1.0d0))then
-         ChampBk(1:3) = mu0*muMax*Hk(1:3)
+         Bk(1:3) = mu0*muMax*Hk(1:3)
       else
-         ChampBk(1:3) = mu0*( 1.0d0 + (muMax-1.0d0)*
+         Bk(1:3) = mu0*( 1.0d0 + (muMax-1.0d0)*
      &           ERRORFUNCTION(normH,sigma)/normH )*Hk(1:3)
       endif
 
@@ -1585,12 +1650,12 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-!       subroutine NewModelB( PQParam, Hk, ChampBk, err )
+!       subroutine NewModelB( PQParam, Hk, Bk, err )
 !       implicit none 
 ! ! ARGUMENTS
 !       double precision, dimension(:), intent(in)      :: PQParam      
 !       double precision, dimension(:), intent(in)      :: Hk
-!       double precision, dimension(:), intent(out)     :: champBk
+!       double precision, dimension(:), intent(out)     :: Bk
 !       integer, intent(out)                            :: err
       
 ! ! VARIABLE(S)
@@ -1604,7 +1669,7 @@
 !       b   = PQParam(3)
 
 ! ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE SUIVANT UNE LOI NORMALE
-!       ChampBk(1:3) = = mu0*NEWMODEL(Hk(1:3), a, b )*HK(1:3)
+!       Bk(1:3) = = mu0*NEWMODEL(Hk(1:3), a, b )*HK(1:3)
       
 !       err = OK()
 

@@ -10,7 +10,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine BkMat(vertex, Bk, jac, err)
+      subroutine getBkMat(vertex, Bk, jac, err)
       implicit none 
 ! ARGUMENT(S)
       double precision, dimension(:,:), intent(in)    :: vertex
@@ -51,7 +51,7 @@
 
       err = OK()
       return
-      end subroutine BkMat
+      end subroutine getBkMat
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -165,7 +165,7 @@
 
 ! APPLICATION DE LA TRANSFORMATION DES COORDONNEES DU TETRAEDRE COURANT
 ! VERS CELLES DU TETRAEDRE DE REFERENCE
-      call BkMat(vertex, Bk, ddum, err)
+      call getBkMat(vertex, Bk, ddum, err)
       if(err /= OK())then
          call WriteErrMessage(err,'ElK2El')
          return

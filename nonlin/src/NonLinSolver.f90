@@ -62,49 +62,49 @@
 #ifdef MAXWELL_
       type(MXEData), pointer                    :: MXE         => NULL()
       type(MXPhysicsData), pointer              :: MXPD        => NULL()
-      type(MXPreisachData), pointer             :: PRD         => NULL()
-      logical                                   :: writePH      =.false.
+      type(MXHistoryData), pointer              :: MXHD        => NULL()
+      logical                                   :: writeHistory= .false.
 #endif      
 
 ! DONNEES DU PROBLEME
 ! DONNEES POUR L'INTEGRATION TEMPORELLE
-      double precision                          :: time         = 0.0d0
-      double precision                          :: EndTime      = 0.0d0
-      double precision                          :: dt           = 0.0d0
-      logical                                   :: unsteady     =.false.
-      integer                                   :: timeStep     = 0
-      integer                                   :: maxTimeStep  = 0
+      double precision                          :: time        = 0.0d0
+      double precision                          :: EndTime     = 0.0d0
+      double precision                          :: dt          = 0.0d0
+      logical                                   :: unsteady    = .false.
+      integer                                   :: timeStep    = 0
+      integer                                   :: maxTimeStep = 0
       
 ! DONNEES DU SOLVER
 ! INTERRUPTEURS
-      logical                                   :: buildMat  =.false.
-      logical                                   :: diff      =.false.
+      logical                                   :: buildMat    = .false.
+      logical                                   :: diff        = .false.
       
 ! DONNEES POUR LA RESOLUTION 
 ! LINEAIRE
-      logical                                   :: krylov    =.false.
-      logical                                   :: pkrylov   =.false.
-      character(len=16)                         :: solver    = ''
-      logical                                   :: LPrecond  =.false.
-      character(len=8)                          :: LPType    =''
-      logical                                   :: RPrecond  =.false.
-      character(len=8)                          :: RPType    =''
-      integer                                   :: Maxfil    = 0
-      integer                                   :: ProjDim   = 0
-      double precision                          :: aTol      = 0.0d0
-      double precision                          :: rTol      = 0.0d0
-      double precision                          :: maxTol    = 0.0d0
-      logical                                   :: isDG      = .false.
-      logical                                   :: isSL      = .false.
+      logical                                   :: krylov      = .false.
+      logical                                   :: pkrylov     = .false.
+      character(len=16)                         :: solver      = ''
+      logical                                   :: LPrecond    = .false.
+      character(len=8)                          :: LPType      = ''
+      logical                                   :: RPrecond    = .false.
+      character(len=8)                          :: RPType      =''
+      integer                                   :: Maxfil      = 0
+      integer                                   :: ProjDim     = 0
+      double precision                          :: aTol        = 0.0d0
+      double precision                          :: rTol        = 0.0d0
+      double precision                          :: maxTol      = 0.0d0
+      logical                                   :: isDG        = .false.
+      logical                                   :: isSL        = .false.
       double precision                          :: DGResNRMP   = 0.0d0
       double precision                          :: DGdSNRMP    = 0.0d0
       double precision                          :: DGdSNRMINF  = 0.0d0
 
 ! NON-LINEAIRE
-      integer                                   :: maxPicard = 0
-      integer                                   :: maxNewton = 0
-      double precision                          :: SolTol    = 0.0d0
-      double precision                          :: resTol    = 0.0d0    
+      integer                                   :: maxPicard   = 0
+      integer                                   :: maxNewton   = 0
+      double precision                          :: SolTol      = 0.0d0
+      double precision                          :: resTol      = 0.0d0    
       
 ! SYSTEME GLOBAL
       integer                                   :: nbUnknown   = 0
@@ -121,18 +121,18 @@
       double precision, dimension(:), pointer   :: RHS         => NULL()
 
 ! REORDONNEMENT DES INDICES
-      logical                                   :: reordering   =.false. 
+      logical                                   :: reordering  = .false. 
       integer, dimension(:), pointer            :: PERM        => NULL()
-      character(len=8)                          :: ALGO         = ''
+      character(len=8)                          :: ALGO        = ''
       
 ! GESTION DE L'INITIALISATION
       logical                                   :: INITIALIZED = .false.
       
 ! TEST 
-      logical                                   :: WithRestart  =.false.
-      logical                                   :: WRMS         =.false.
-      double precision                          :: dtRtol       = 1.0d-3
-      double precision                          :: dtAtol       = 1.0d-3
+      logical                                   :: WithRestart = .false.
+      logical                                   :: WRMS        = .false.
+      double precision                          :: dtRtol      = 1.0d-3
+      double precision                          :: dtAtol      = 1.0d-3
       
       end type NLSData
 
@@ -304,7 +304,9 @@
       close(IOS_DATA)
       
 ! ACQUISITION DES DONNEES DU PROBLEME A RESOUDRE
-      select case(trim(NLS%equation))     
+      select case(trim(NLS%equation))
+
+! NAVIER STOKES --------------------------------------------------------  
 #ifdef NAVIER_STOKES_
       case('NSE')
          call NSReadDataFile
@@ -446,7 +448,10 @@
      &   dtRtol, dtAtol, idum, err
      &   )          
          if(err /= 0) stop  
-#endif  
+#endif
+
+
+! MAXWELL --------------------------------------------------------------  
 #ifdef MAXWELL_
       case('MXE')    
 
@@ -524,6 +529,22 @@
          nbElement = getMeshNbElement(NLS%MD,err)
          nbMaterial = getMeshNbElTag(NLS%MD,err)
       
+! MODULE D'HISTORIQUE
+         write(IOS_STDOUT,'(a)') 
+     &   "|    - Historique                                           |"
+     
+         allocate(NLS%MXHD, stat=err)
+         if(err /= 0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage( err, from, message )
+            return
+         endif
+          
+         call MXHistoryInitialize( NLS%MXHD, nbMaterial, nbElement,
+     &      nbQuad3D, err )
+         if(err /= 0) stop
+
 ! MODULE DE LA PHYSIQUE
          write(IOS_STDOUT,'(a)') 
      &   "|    - Proprietes physiques                                 |"
@@ -536,25 +557,7 @@
             return
          endif
          
-         call MXPhysicsInitialize(NLS%MXPD, nbMaterial, err)
-         if(err /= 0) stop
-
-! MODULE DE PREISACH
-         write(IOS_STDOUT,'(a)') 
-     &   "|    - Modele de Preisach                                   |"
-     
-         allocate(NLS%PRD, stat=err)
-         if(err /= 0)then
-            err = MEMORY_ERR()
-            message = 'memoire insuffisante'
-            call WriteErrMessage(err, from, message)
-            return
-         endif
-          
-         call MXPreisachInitialize
-     &   (
-     &   NLS%PRD, NLS%MD, NLS%ED, NLS%QD, err
-     &   )
+         call MXPhysicsInitialize( NLS%MXPD, NLS%MXHD, nbMaterial, err )
          if(err /= 0) stop
 
 ! MODULE D'INTEGRATION EN TEMPS
@@ -570,11 +573,8 @@
          endif
       
          idum = getMeshNbDOF(NLS%MD, err)         
-         call TimeSchemeInitialize
-     &   (
-     &   NLS%TSD, TimeScheme, order, adapt, WithRestart, dt, ratio0, 
-     &   dtRtol, dtAtol, idum, err
-     &   )          
+         call TimeSchemeInitialize( NLS%TSD, TimeScheme, order, adapt,
+     &      WithRestart, dt, ratio0, dtRtol, dtAtol, idum, err )          
          if(err /= 0) stop 
 
 ! MODULE D'ELECTRO-MAGNETISME 
@@ -589,12 +589,9 @@
             return
          endif
 
-         call MXEInitialize
-     &   (
-     &   NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD, NLS%QD, NLS%PRD, problem,
-     &   du, precdeg, unsteady, MXmixed, MXregularized, MXeps, MXOptVar,
-     &   ProjDim, err
-     &   )
+         call MXEInitialize( NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD,
+     &      NLS%QD, NLS%MXHD, problem, du, precdeg, unsteady, MXmixed,
+     &      MXregularized, MXeps, MXOptVar, ProjDim, err )
          if(err /= 0) stop
 
 #endif         
@@ -755,6 +752,7 @@
       case('MXE')
          call MXEFinalize(NLS%MXE,err)
          call MXPhysicsFinalize(NLS%MXPD,err)
+         call MXHistoryFinalize(NLS%MXHD,err)
 #endif               
       case default
          err = INVALID_ARG_ERR()
@@ -794,8 +792,8 @@
 #endif
 #ifdef MAXWELL_
       nullify(NLS%MXE)
-      nullify(NLS%PRD)
       nullify(NLS%MXPD)
+      nullify(NLS%MXHD)
 #endif
       nullify(NLS%MD)
       nullify(NLS%ED)
@@ -838,7 +836,7 @@
       from = 'NLSAssembly'
       message = ''
 
-! CALCUL DE LA DERIVEE
+! CALCUL DE LA DERIVEE                                                  !!! Est-ce que ce calcul de derivee est necessaire a chaque assemblage?
       if(NLS%unsteady) call TimeSchemeDiff
      &   (
      &   NLS%TSD, NLS%SOL, NLS%dSOLdt, NLS%SOLCj, err
@@ -1484,23 +1482,23 @@
      &   '============================================================='
 ! RESOLUTION 
          call cpu_time(time=ti)
-         call NLSNonLinearSolve(NLS, err)
+         call NLSNonLinearSolve( NLS, err )
          call cpu_time(time=tf)
          if(IOS_STATISTICS) 
      &      call runtime('Resolution  non-lineaire', ti, tf)
 
-! GESTION DE L'HISTORIQUE DE PREISACH
-         call NLSPreisach( NLS, NLS%timeStep, err )      
+! GESTION DE L'HISTORIQUE
+         call NLSHistory( NLS, NLS%timeStep, err )    
 
 ! SOLUTION CONVERGEE
          if(err == CONVERGENCE)then
 
 ! ECRITURE DE LA SOLUTION
-            call NLSWriteSolution(NLS, './sol/iter', err)
+            call NLSWriteSolution( NLS, './sol/iter', err )
                
 ! APPEL DE LA MISE A JOUR 
             NewtonFailure = .false.
-            call NLSTimeStepUpdate(NLS, restart, NewtonFailure, err)
+            call NLSTimeStepUpdate( NLS, restart, NewtonFailure, err )
 
 ! COPIE OU REINITIALISATION DE LA SOLUTION
             if(.not. restart)then 
@@ -1527,22 +1525,22 @@
          elseif(NLS%WithRestart)then 
 ! APPEL DE LA MISE A JOUR 
             NewtonFailure = .true.
-            call NLSTimeStepUpdate(NLS, restart, NewtonFailure, err)
+            call NLSTimeStepUpdate( NLS, restart, NewtonFailure, err )
 
 ! REINITIALISATION DE LA SOLUTION 
             call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
          
          else
 ! ECRITURE DE LA SOLUTION ERRONEE
-            call NLSWriteSolution(NLS, './sol/error', err)            
+            call NLSWriteSolution( NLS, './sol/error', err )            
             err = FAILURE()
-            call WriteErrMessage(err,'NLSSolveUnsteady')
+            call WriteErrMessage( err,'NLSSolveUnsteady' )
             return
          endif 
       enddo
 
-! GESTION DE L'HISTORIQUE DE PREISACH
-      call NLSPreisach( NLS, NLS%timeStep, err )
+! GESTION DE L'HISTORIQUE
+      call NLSHistory( NLS, NLS%timeStep, err )
 
       return
       end subroutine NLSSolveUnsteady
@@ -1823,6 +1821,9 @@
       integer, intent(out)                      :: err 
       
 ! VARIABLES
+      double precision                          :: dt
+
+! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
       
@@ -1843,10 +1844,11 @@
 #endif   
 #ifdef MAXWELL_
       case('MXE')
+         dt = getTimeStep( NLS%TSD, err )
          call MXEWriteSolution
      &   (
-     &   NLS%MXE, NLS%TSD, trim(filename), NLS%maxTimeStep, 
-     &   NLS%timeStep, NLS%time, NLS%SOL(1)%DP, err
+     &   NLS%MXE, trim(filename), NLS%maxTimeStep, 
+     &   NLS%timeStep, NLS%time, dt, NLS%SOL(1)%DP, err
      &   )
          if(err /= 0) return
 #endif         
@@ -1863,7 +1865,7 @@
 !======================================================================!
 ! GESTION DE L'HISTORIQUE DU MODELE DE PREISACH                        !
 !======================================================================! 
-      subroutine NLSPreisach(NLS, timeStep, err)
+      subroutine NLSHistory( NLS, timeStep, err )
       implicit none 
 ! ARGUMENTS
       type(NLSData), intent(inout)              :: NLS
@@ -1879,7 +1881,7 @@
       SOC = err
 
 ! INITIALISATION
-      from    = 'NLSPreisach'
+      from    = 'NLSHistory'
       message = ''
 
 ! AIGUILLAGE 
@@ -1891,33 +1893,32 @@
 #endif   
 #ifdef MAXWELL_
       case('MXE')
-         if( usePreisach(NLS%PRD) )then
+         if( useHistory(NLS%MXHD) )then
 
 ! MISE A JOUR DE L'HISTORIQUE DE PREISACH
             if( SOC==CONVERGENCE .or. SOC==STATIONARY )then
-               NLS%writePH = .true.
-               call MXUpdateGlobalPH( NLS%PRD, NLS%SOL(1)%DP, 
-     &                  NLS%dSOLdt, err )
+               NLS%writeHistory = .true.
+               call MXEHistoryUpdate( NLS%MXE, NLS%SOL(1)%DP, err )
 
 ! ECRITURE DE L'HISTORIQUE DE PREISACH
             elseif( err==DIVERGENCE .or. err==OK() )then
-               if( NLS%writePH )then
-                  call MXWriteGlobalPH( NLS%PRD, timeStep-1, err )
-                  NLS%writePH = .false.
+               if( NLS%writeHistory )then
+                  call MXEWriteHistory( NLS%MXE, timeStep-1, err )
+                  NLS%writeHistory = .false.
                else
                   err = SOC
                   return
                endif
             else
                err = INVALID_ARG_ERR()
-               message = 'statut de convergence innatendu'
-               call WriteErrMessage(err, from, message)
+               message = 'statut de convergence inattendu'
+               call WriteErrMessage( err, from, message )
                return
             endif
 
             if( err/=0 )then
                message = 'Erreur dans le traitement de l''historique'
-               call WriteErrMessage(err, from, message)
+               call WriteErrMessage( err, from, message )
                return
             endif
 
@@ -1936,7 +1937,7 @@
       err = SOC
 
       return 
-      end subroutine NLSPreisach
+      end subroutine NLSHistory
 !======================================================================!
 !                                                                      !
 !======================================================================! 

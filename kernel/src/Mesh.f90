@@ -715,7 +715,7 @@
       integer                                   :: n            = 0
       integer                                   :: ID           = 0
 
-!VERIFICATION
+! VERIFICATION
       if(.not. MD%INITIALIZED)then
          elNumbr = 0
 

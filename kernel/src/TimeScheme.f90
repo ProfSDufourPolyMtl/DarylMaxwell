@@ -497,7 +497,7 @@
 ! BOUCLE DE CONSTRUCTION DE L'APPROXIMATION DE LA DERIVEE
          TSD%diffApp = .false.
          do i = 1, TSD%diffAppStep
-            TSD%diffApp = TSD%diffApp .or.  (TSD%t(i) < 0.0d0)
+            TSD%diffApp = TSD%diffApp .or. (TSD%t(i) < 0.0d0)
          enddo
          
          if(TSD%diffApp) then
@@ -535,7 +535,7 @@
            
       err = OK()
       return 
-      end subroutine TimeSchemePredict   
+      end subroutine TimeSchemePredict
 !======================================================================!
 !                                                                      !
 !======================================================================!

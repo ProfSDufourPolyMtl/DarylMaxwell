@@ -14,7 +14,7 @@
       use UserDefineMod
       use ServiceFunctionMod
       use MX3DPhysicsMod
-      use MX3DPreisachMod
+      use MX3DHistoryMod
       use MX3DResiduMod
       use TypeExtensionMod
       
@@ -31,135 +31,124 @@
       type :: MXEData 
       private
 ! ELEMENT DE REFERENCE
-      type(ElementData), pointer                :: ED          => NULL()
+      type(ElementData), pointer                   :: ED       => NULL()
 
 ! MAILLLAGE 
-      type(MeshData), pointer                   :: MD          => NULL()
+      type(MeshData), pointer                      :: MD       => NULL()
 
 ! PROPRIETES PHYSIQUES
-      type(MXPhysicsData), pointer              :: PD          => NULL()
+      type(MXPhysicsData), pointer                 :: PD       => NULL()
 
 ! QUADRATURE
-      type(QuadratureData), pointer             :: QD          => NULL()
+      type(QuadratureData), pointer                :: QD       => NULL()
 
-! PREISACH
-      type(MXPreisachData), pointer             :: PRD         => NULL()
+! HISTORY
+      type(MXHistoryData), pointer                 :: HD       => NULL()
       
 ! LES RESIDUS
-      type(MX3DResiduWorkspace)                 :: RW
+      type(MX3DResiduWorkspace)                    :: RW
 
 ! POUR LA DERIVATION NUMERIQUE 
-      double precision                          :: dU           = 0.0d0
+      double precision                             :: dU       = 0.0d0
 
 ! DONNEES DU PROBLEME
-      character(len=32)                         :: problem      = ''
+      character(len=32)                            :: problem  = ''
       
 ! STABILISATION
-      logical                                   :: mixed        =.false.
-      logical                                   :: regularized  =.false.
-      double precision                          :: rparam       = 0.0d0
+      logical                                   :: mixed       = .false.
+      logical                                   :: regularized = .false.
+      double precision                          :: rparam      = 0.0d0
       
 ! PERTE AC
-      double precision                          :: ACLOSS       = 0.0D0
-      double precision                          :: current      = 0.0d0
-      
-! IMPRESSION      
-!       logical, dimension(12)                    :: OptVar       =.false.      
+      double precision                             :: ACLOSS   = 0.0d0
+      double precision                             :: current  = 0.0d0
+           
 
-! ! APPROCHE WORKSPACE (IL FAUT EVITER DE FAIRE (:) ET FAIRE (N:M))
-! ! PHYSIQUE   
-      double precision,dimension(:,:,:), pointer   :: muk       =>NULL()
-      double precision,dimension(:,:), pointer     :: champBk   =>NULL()   
-      double precision,dimension(:,:,:), pointer   :: rhok      =>NULL()       
-      double precision,dimension(:,:,:), pointer   :: epsk      =>NULL()
-      double precision,dimension(:,:,:,:), pointer :: dmuk      =>NULL() 
-      double precision,dimension(:,:,:,:), pointer :: drhok     =>NULL()
-      double precision,dimension(:,:,:,:), pointer :: depsk     =>NULL()   
-      double precision,dimension(:,:,:,:), pointer :: gradmuk   =>NULL()
-      double precision,dimension(:,:,:,:,:),pointer:: dgradmuk  =>NULL()
-! 
-! ! INTERPOLATION
-! ! LE CHAMP MAGNETIQUE
-      double precision,dimension(:), pointer      :: H          =>NULL()    
-      double precision,dimension(:,:), pointer    :: Hk         =>NULL()
-      double precision,dimension(:,:,:), pointer  :: GradHk     =>NULL()
-      double precision,dimension(:,:), pointer    :: CurlHk     =>NULL()
-                 
-      double precision,dimension(:), pointer      :: dHdt       =>NULL()
-      double precision,dimension(:,:), pointer    :: dHkdt      =>NULL()     
+! APPROCHE WORKSPACE
+! PERMEABILITE
+      double precision,dimension(:,:,:),pointer    :: muk      => NULL()
+      double precision,dimension(:,:,:,:),pointer  :: dmuk     => NULL()
+      double precision,dimension(:,:,:,:),pointer  :: gradmuk  => NULL()
+      double precision,dimension(:,:,:,:,:),pointer:: dgradmuk => NULL()
+
+! INDUCTION MAGNETIQUE    
+      double precision,dimension(:,:),pointer      :: Bk       => NULL()
+!       double precision,dimension(:,:,:),pointer    :: dBk      => NULL()
+!       double precision,dimension(:,:),pointer      :: dBkdt    => NULL()
+
+! RESISTIVITE   
+      double precision,dimension(:,:,:),pointer    :: rhok     => NULL()       
+      double precision,dimension(:,:,:,:),pointer  :: drhok    => NULL()
+
+! CHAMP MAGNETIQUE
+      double precision,dimension(:), pointer       :: H        => NULL()    
+      double precision,dimension(:,:), pointer     :: Hk       => NULL()
+      double precision,dimension(:,:,:),pointer    :: GradHk   => NULL()
+      double precision,dimension(:,:), pointer     :: CurlHk   => NULL()
+      double precision,dimension(:),pointer        :: dHdt     => NULL()
+      double precision,dimension(:,:),pointer      :: dHkdt    => NULL()
 
 ! INTERPOLANT VECTORIEL
-      type(VectInterp)                            :: HVI      
-      integer                                     :: nbPsiH     = 0
-
-      double precision, dimension(:,:,:), pointer :: PsiH       =>NULL()
-      double precision, dimension(:,:,:), pointer :: BkPsiH     =>NULL()
-      
-      double precision, dimension(:,:,:), pointer :: CurlPsiH   =>NULL()
-      double precision, dimension(:,:,:), pointer :: BkCurlPsiH =>NULL()
-
-      double precision,dimension(:,:,:,:),pointer :: GradPsiH   =>NULL()
-      double precision,dimension(:,:,:,:),pointer :: BkGradPsiH =>NULL()
+      type(VectInterp)                             :: HVI      
+      integer                                      :: nbPsiH   = 0
+      double precision,dimension(:,:,:),pointer    :: PsiH     => NULL()
+      double precision,dimension(:,:,:),pointer    :: BkPsiH   => NULL()
+      double precision,dimension(:,:,:),pointer    :: CurlPsiH => NULL()
+      double precision,dimension(:,:,:),pointer :: BkCurlPsiH  => NULL()
+      double precision,dimension(:,:,:,:),pointer  :: GradPsiH => NULL()
+      double precision,dimension(:,:,:,:),pointer:: BkGradPsiH => NULL()
       
 ! INTERPOLANT NODALE 
 ! LES MULTIPLICATEURS DE LAGRANGE
-      double precision, dimension(:), pointer     :: L          =>NULL()
-      
-      type(NodalInterp)                           :: LNI      
-      integer                                     :: nbPhiL     = 0
-
-      double precision, dimension(:,:), pointer   :: PhiL       =>NULL()
-      double precision, dimension(:,:,:), pointer :: GradPhiL   =>NULL()
-      double precision,dimension(:,:,:),pointer   :: BkGradPhiL =>NULL()          
+      double precision, dimension(:), pointer      :: L        => NULL()
+      type(NodalInterp)                            :: LNI      
+      integer                                      :: nbPhiL   = 0
+      double precision,dimension(:,:),pointer      :: PhiL     => NULL()
+      double precision,dimension(:,:,:),pointer    :: GradPhiL => NULL()
+      double precision,dimension(:,:,:),pointer :: BkGradPhiL  => NULL()          
       
 ! SYSTEME LOCAL
       integer                                      :: NBELDOF
-      double precision, dimension(:,:), pointer    :: elMat     =>NULL()
-      double precision, dimension(:), pointer      :: elRHS     =>NULL()
-      integer, dimension(:), pointer               :: elNumbr   =>NULL()
-
-      integer                                      :: elNbVert  = 0
-      double precision, dimension(:,:), pointer    :: elVert    =>NULL()
-      integer, dimension(:), pointer               :: elVertInd =>NULL()
-      integer                                      :: elNbEdge  = 0
-      double precision, dimension(:), pointer      :: elEdgeSign=>NULL()
-      
-      
-      double precision, dimension(3)               :: elDim     = 0.0d0
-      double precision, dimension(3,3)             :: Bk        = 0.0d0      
+      double precision,dimension(:,:),pointer      :: elMat    => NULL()
+      double precision,dimension(:),pointer        :: elRHS    => NULL()
+      integer,dimension(:),pointer                 :: elNumbr  => NULL()
+      integer                                      :: elNbVert = 0
+      double precision,dimension(:,:),pointer      :: elVert   => NULL()
+      integer,dimension(:),pointer              :: elVertInd   => NULL()
+      integer                                      :: elNbEdge = 0
+      double precision,dimension(:),pointer     :: elEdgeSign  => NULL()
+      double precision,dimension(3)                :: elDim    = 0.0d0
+      double precision,dimension(3,3)              :: BkMat    = 0.0d0      
       
 ! INTEGRATION EN TEMPS
-      logical                                   :: unsteady     =.false.
+      logical                                      :: unsteady = .false.
 
 ! CONNECTION A LA QUADRATURE 3D
-      integer                                   :: nbQuad3D     = 0
-      double precision, dimension(:,:), pointer :: Quad3D       =>NULL()
-      double precision, dimension(:), pointer   :: Weight3D     =>NULL()
-      double precision                          :: absJac3D     = 0
-
-! CONNECTION A LA QUADRATURE 2D
-      integer                                   :: nbQuad2D     = 0
-      double precision, dimension(:,:), pointer :: Quad2D       =>NULL()
-      double precision, dimension(:), pointer   :: Weight2D     =>NULL()
-      double precision                          :: absJac2D     = 0
-      
-! CONNECTION A LA QUADRATURE 1D
-      integer                                   :: nbQuad1D     = 0
-      double precision, dimension(:,:), pointer :: Quad1D       =>NULL()
-      double precision, dimension(:), pointer   :: Weight1D     =>NULL()
-      double precision                          :: absJac1D     = 0      
-      
-! POINTS DE Quad SUR L'ELEMENT COURANT 
-      double precision, dimension(3,MAXQUAD)    :: Quad3DK
+      integer                                      :: nbQuad3D = 0
+      double precision,dimension(:,:),pointer      :: Quad3D   => NULL()
+      double precision,dimension(:),pointer        :: Weight3D => NULL()
+      double precision                             :: absJac3D = 0
+   
+! CONNECTION A LA QUADRATURE 2D   
+      integer                                      :: nbQuad2D = 0
+      double precision,dimension(:,:),pointer      :: Quad2D   => NULL()
+      double precision,dimension(:),pointer        :: Weight2D => NULL()
+      double precision                             :: absJac2D = 0
+        
+! CONNECTION A LA QUADRATURE 1D  
+      integer                                      :: nbQuad1D = 0
+      double precision,dimension(:,:),pointer      :: Quad1D   => NULL()
+      double precision,dimension(:),pointer        :: Weight1D => NULL()
+      double precision                             :: absJac1D = 0      
       
 ! ADIMENSIONALISATION
-      double precision, dimension(8)            :: AdimCoeff    = 1.0d0
+      double precision,dimension(8)             :: AdimCoeff   = 1.0d0
       
 ! IMPRESSION      
-      logical, dimension(12)                    :: OptVar       =.false.
+      logical,dimension(12)                        :: OptVar   = .false.
       
 ! GESTION D'INITIALISATION
-      logical                                   :: INITIALIZED  =.false.
+      logical                                   :: INITIALIZED = .false.
       end type MXEData
            
 !======================================================================!
@@ -168,12 +157,8 @@
 ! ! FONCTIONS DE SERVICES INTERNES
       private                                   :: MXEAssemblySetup
       private                                   :: MXEReadSolution
-! 
-! ! DEFINITION DES PROBLEMES DE LA DYNAMIQUE DES FLUIDES
-!       private                                   :: VectEddyCurrent
 
-      contains
-      
+      contains      
 
 !----------------------------------------------------------------------!
 !                          IMPLEMENTATION                              !
@@ -184,50 +169,46 @@
 !======================================================================!
       subroutine MXEInitialize
      &  (
-     &  MXE, MD, ED, PD, QD, PRD, problem, du, precdeg, unsteady,
+     &  MXE, MD, ED, PD, QD, HD, problem, du, precdeg, unsteady,
      &  mixed, regularized, rparam, OptVar, ProjDim, err
      &  )
       implicit none 
 ! ARGUMENT(S)
-      type(MXEData), intent(inout)                    :: MXE 
-      type(MeshData), pointer, intent(inout)          :: MD
-      type(ElementData), pointer, intent(inout)       :: ED
-      type(MXPhysicsData), pointer, intent(inout)     :: PD
-      type(QuadratureData), pointer, intent(inout)    :: QD
-      type(MXPreisachData), pointer, intent(inout)    :: PRD
-      character(len=*), intent(in)                    :: problem
-      double precision, intent(in)                    :: du
-      integer, intent(in)                             :: precdeg
-      logical, intent(in)                             :: unsteady
-      logical, intent(in)                             :: mixed
-      logical, intent(in)                             :: regularized
-      double precision, intent(in)                    :: rparam
-      integer, intent(out)                            :: ProjDim
-      logical, dimension(12), intent(in)              :: OptVar
-      integer, intent(out)                            :: err
+      type(MXEData), intent(inout)                 :: MXE 
+      type(MeshData), pointer, intent(inout)       :: MD
+      type(ElementData), pointer, intent(inout)    :: ED
+      type(MXPhysicsData), pointer, intent(inout)  :: PD
+      type(QuadratureData), pointer, intent(inout) :: QD
+      type(MXHistoryData), pointer, intent(inout)  :: HD
+      character(len=*), intent(in)                 :: problem
+      double precision, intent(in)                 :: du
+      integer, intent(in)                          :: precdeg
+      logical, intent(in)                          :: unsteady
+      logical, intent(in)                          :: mixed
+      logical, intent(in)                          :: regularized
+      double precision, intent(in)                 :: rparam
+      integer, intent(out)                         :: ProjDim
+      logical, dimension(12), intent(in)           :: OptVar
+      integer, intent(out)                         :: err
 
 ! VARIABLE(S)
-      character(len=16)                         :: HPsiType
-      character(len=16)                         :: HPhiType
-      character(len=16)                         :: LPhiType  
-      integer                                   :: ElTag
-      integer                                   :: nbElement
-      integer                                   :: nbMaterial
-      logical, dimension(:), pointer            :: tocheck     => NULL()
+      character(len=16)                            :: HPsiType
+      character(len=16)                            :: HPhiType
+      character(len=16)                            :: LPhiType  
+      integer                                      :: nbElement
+      integer                                      :: nbMaterial
+      integer                                      :: material
+      logical, dimension(:), pointer               :: tocheck  => NULL()
       
-      character(len=16)                         :: PQType
-      double precision, dimension(MAXPARAM)     :: PQParam
+      character(len=32)                            :: PQType
+      double precision, dimension(MAXPARAM)        :: PQParam
       
-
-      double precision                          :: ti
-      double precision                          :: tf
-      
-      integer                                   :: i
-      integer                                   :: k
+      double precision                             :: ti, tf      
+      integer                                      :: i, k, e
 
 ! GESTION DES ERREURS
-      character(len=CST_BUFFLEN)                :: message      = ''
-      character(len=CST_BUFFLEN)                :: from         = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+      character(len=CST_BUFFLEN)                   :: from     = ''
 
 ! INITIALISATION
       from = 'MXEInitialize'
@@ -236,9 +217,26 @@
       if(MXE%INITIALIZED)then
          err = FAILURE()
          message = 'module deja initialise'
-         call WriteErrMessage(err, from, message)
+         call WriteErrMessage( err, from, message )
          return
       endif
+
+! PARAMETRE DU PROBLEME
+      MXE%problem       = problem
+      
+! INTEGRATION EN TEMPS
+      MXE%unsteady      = unsteady
+      
+! STABILISATION
+      MXE%mixed         = mixed
+      MXE%regularized   = regularized
+      MXE%rparam        = rparam
+      
+! ADIMENSIONALISATION
+      MXE%AdimCoeff = 1.0d0
+ 
+! DERIVATION DE GATEAUX
+      MXE%dU = dU
 
 ! CONNECTION AU MAILLAGE 
       if(associated(MD))then 
@@ -246,19 +244,21 @@
             MXE%MD => MD
          else
             err = FAILURE()
-            call WriteErrMessage(err, from, 'Maillage non initialise')
+            message = 'Maillage non initialise'
+            call WriteErrMessage( err, from, message )
          endif
       else
          err = FAILURE()
-         call WriteErrMessage(err, from, 'Maillage => NULL()')
+         message = 'Maillage => NULL()'
+         call WriteErrMessage( err, from, message )
       endif
 
 ! ACQUISITION DES INFORMATIONS SUR LE MAILLAGE
-      nbElement = getMeshNbElement(MD,err)
-      nbMaterial = getMeshNbElTag(MD,err)
+      nbElement  = getMeshNbElement( MD, err )
+      nbMaterial = getMeshNbElTag( MD, err )
       
 ! TAILLE DE LA PROJECTION 
-      ProjDim     = getMeshVarNbUnknown(MXE%MD,'L',err)
+      ProjDim    = getMeshVarNbUnknown( MXE%MD, 'L', err )
       
 ! CONNECTION A L'ELEMENT DE REFERENCE
       if(associated(ED))then 
@@ -266,76 +266,13 @@
             MXE%ED => ED
          else
             err = FAILURE()
-            call WriteErrMessage(err, from, 'Element non initialise')
+            message = 'Element non initialise'
+            call WriteErrMessage( err, from, message )
          endif
       else
          err = FAILURE()
-         call WriteErrMessage(err, from, 'Element => NULL()')
-      endif
-
-! CONNECTION A LA STRUCTURE DU MODELE PREISACH
-      if(associated(PRD))then 
-         if(isMXPreisachInitialized(PRD))then 
-            MXE%PRD => PRD
-         else
-            err     = FAILURE()
-            message = 'Modele de Preisach non initialisee'
-            call WriteErrMessage(err, from, message)
-         endif
-      else
-         err = FAILURE()
-         call WriteErrMessage(err, from, 'Preisach => NULL()')
-      endif
-
-! CONNECTION A LA STRUCTURE DES DONNEES PHYSIQUES
-      if(associated(PD))then 
-         if(isMXPhysicsInitialized(PD))then 
-            MXE%PD => PD
-         else
-            err     = FAILURE()
-            message = 'Donnees physiques non initialisees'
-            call WriteErrMessage(err, from, message)
-         endif  
-
-! INITIALISATION DES MATERIAUX
-         allocate(tocheck(nbMaterial), stat=err)
-         if(err/=0)then
-            err = MEMORY_ERR()
-            message = 'memoire insuffisante'
-            call WriteErrMessage(err, from, message)
-            return
-         endif
-         tocheck = .true.
-
-         do i = 1, nbElement
-            ElTag   = getMeshElTag(MD,i,err)
-            if(tocheck(ElTag))then
-               tocheck(ElTag) = .false.
-! LA PERMEABILITE
-               call PhysicalQuantity('MU',ElTag,PQType,PQParam)
-               call MXPhysicsSet(PD,'MU',ElTag,PQType,PQParam,err)
-               call MXInitializeGlobalAB(MXE%PRD, ElTag, PQType,
-     &               PQParam, err)
-
-! LA RESISTIVITE
-               call PhysicalQuantity('RHO',ElTag,PQType,PQParam)
-               call MXPhysicsSet(PD,'RHO',ElTag,PQType,PQParam,err)
-               
-! LA PERMITIVITE
-               call PhysicalQuantity('EPS',ElTag,PQType,PQParam)
-               call MXPhysicsSet(PD,'EPS',ElTag,PQType,PQParam,err)                              
-            endif
-         enddo         
-      else
-         err = FAILURE()
-         call WriteErrMessage(err, from, 'Donnees physiques => NULL()')
-      endif
-      deallocate(tocheck)
-      nullify(tocheck)
-
-! INITIALISATION DE L'HISTORIQUE DU MODELE DE PREISACH
-      if( usePreisach(MXE%PRD) )then
-         call MXInitializeGlobalPH(MXE%PRD, err)
+         message = 'Element => NULL()'
+         call WriteErrMessage( err, from, message )
       endif
 
 ! CONNECTION AUX DONNEES D'INTEGRATION NUMERIQUE
@@ -351,21 +288,48 @@
          call WriteErrMessage(err, from, 'Quadrature => NULL()')
       endif
 
+! CONNECTION A LA STRUCTURE D'HISTORIQUE
+      if(associated(HD))then 
+         if(isMXHistoryInitialized(HD))then 
+            MXE%HD => HD
+         else
+            err     = FAILURE()
+            message = 'Donnees de l''historique non initialisees'
+            call WriteErrMessage( err, from, message )
+         endif
+      else
+         err = FAILURE()
+         message = 'History => NULL()'
+         call WriteErrMessage( err, from, message )
+      endif
+
+! CONNECTION A LA STRUCTURE DES DONNEES PHYSIQUES
+      if(associated(PD))then 
+         if(isMXPhysicsInitialized(PD))then 
+            MXE%PD => PD
+         else
+            err     = FAILURE()
+            message = 'Donnees physiques non initialisees'
+            call WriteErrMessage( err, from, message )
+         endif  
+
+
 ! LES RESIDUS
       call MX3DResiduInitialize(MXE%RW,err)
       
+
 ! ALLOCATION 
       allocate(MXE%muk(3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%champBk(3,MAXQUAD),stat=err)               
-      if(err==0) allocate(MXE%rhok(3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%epsk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%dmuk(MAXNBELDOF,3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%drhok(MAXNBELDOF,3,3,MAXQUAD),stat=err)
-      if(err==0) allocate(MXE%depsk(MAXNBELDOF,3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%gradmuk(3,3,3,MAXQUAD),stat=err)               
       if(err==0) 
      &      allocate(MXE%dgradmuk(3,MAXNBELDOF,3,3,MAXQUAD),stat=err)
       
+      if(err==0) allocate(MXE%Bk(3,MAXQUAD),stat=err)               
+      
+      if(err==0) allocate(MXE%rhok(3,3,MAXQUAD),stat=err)
+      if(err==0) allocate(MXE%drhok(MAXNBELDOF,3,3,MAXQUAD),stat=err)
+
       if(err==0) allocate(MXE%H(MAXNBELDOF),stat=err)
       if(err==0) allocate(MXE%Hk(3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%GradHk(3,3,MAXQUAD),stat=err)
@@ -394,52 +358,37 @@
          return
       endif     
 
+
 ! RECUPERATION DES INFOS NECESSAIRES
-      MXE%nbQuad3D = getQuadNbPoint(MXE%QD, 3, err)
-      call getQuadPoint(MXE%QD, 3, MXE%Quad3D,err)
-      call getQuadWeight(MXE%QD, 3, MXE%Weight3D,err)
+      MXE%nbQuad3D = getQuadNbPoint( MXE%QD, 3, err )
+      call getQuadPoint( MXE%QD, 3, MXE%Quad3D, err )
+      call getQuadWeight( MXE%QD, 3, MXE%Weight3D, err )
 
-      MXE%nbQuad2D = getQuadNbPoint(MXE%QD, 2, err)
-      call getQuadPoint(MXE%QD, 2, MXE%Quad2D,err)
-      call getQuadWeight(MXE%QD, 2, MXE%Weight2D,err)
+      MXE%nbQuad2D = getQuadNbPoint( MXE%QD, 2, err )
+      call getQuadPoint( MXE%QD, 2, MXE%Quad2D, err )
+      call getQuadWeight( MXE%QD, 2, MXE%Weight2D, err )
       
-      MXE%nbQuad1D = getQuadNbPoint(MXE%QD, 1, err)
-      call getQuadPoint(MXE%QD, 1, MXE%Quad1D,err)
-      call getQuadWeight(MXE%QD, 1, MXE%Weight1D,err)
+      MXE%nbQuad1D = getQuadNbPoint( MXE%QD, 1, err )
+      call getQuadPoint( MXE%QD, 1, MXE%Quad1D, err )
+      call getQuadWeight( MXE%QD, 1, MXE%Weight1D, err )
 
-! PARAMETRE DU PROBLEME
-      MXE%problem       = problem
-      
-! INTEGRATION EN TEMPS
-      MXE%unsteady      = unsteady
-      
-! STABILISATION
-      MXE%mixed         = mixed
-      MXE%regularized   = regularized
-      MXE%rparam        = rparam
-      
-! ADIMENSIONALISATION
-      MXE%AdimCoeff = 1.0d0
- 
-! DERIVATION DE GATEAUX
-      MXE%dU = dU
 
 ! ALLOCATION DES TABLES NECESSAIRE POUR LA CONSTRUCTION DES RESIDUS
 ! CORRESPONANCE SYSTEME GLOBAL-LOCAL
-      MXE%elNbVert = getElNbVert(MXE%ED,err) 
-      MXE%elNbEdge = getElNbEdge(MXE%ED,err)
-      MXE%NBELDOF  = getVarNBELDOF(MXE%ED,'',err)
+      MXE%elNbVert = getElNbVert( MXE%ED, err ) 
+      MXE%elNbEdge = getElNbEdge( MXE%ED, err )
+      MXE%NBELDOF  = getVarNBELDOF( MXE%ED, '', err )
           
 ! INITIALISATION DES INTERPOLANTS
-      if(getVarDOF(MXE%ED,'H',err) > 0)then 
-         HPsiType = getVarInterpType(MXE%ED,'H',err)      
-         call newVI(MXE%HVI, MXE%Quad3D, MXE%nbQuad3D, HPsiType, err)
+      if( getVarDOF( MXE%ED, 'H', err ) > 0 )then 
+         HPsiType = getVarInterpType( MXE%ED, 'H', err )      
+         call newVI( MXE%HVI, MXE%Quad3D, MXE%nbQuad3D, HPsiType, err )
       endif
       
 ! INITIALISATION DE L'INTERPOLANT
       if(getVarDOF(MXE%ED,'L',err) > 0)then 
-         LPhiType = getVarInterpType(MXE%ED,'L',err)
-         call newNI(MXE%LNI, MXE%Quad3D, MXE%nbQuad3D, LPhiType, err)
+         LPhiType = getVarInterpType( MXE%ED, 'L', err )
+         call newNI( MXE%LNI, MXE%Quad3D, MXE%nbQuad3D, LPhiType, err )
       endif
 
 ! DOIT ETRE A LA FIN DES ALLOCATION
@@ -450,24 +399,70 @@
          return
       endif 
 
+! INITIALISATION DES MATERIAUX
+         allocate( tocheck(nbMaterial), stat=err )
+         if(err/=0)then
+            err = MEMORY_ERR()
+            message = 'memoire insuffisante'
+            call WriteErrMessage( err, from, message )
+            return
+         endif
+         tocheck = .true.
+
+         do e = 1, nbElement
+
+            material = getMeshElTag( MD, e, err )
+            if(tocheck(material))then
+               tocheck(material) = .false.
+
+! LA PERMEABILITE
+               call PhysicalQuantity( 'MU', material, PQType, PQParam )
+               call MXPhysicsSet( PD, 'MU', material, PQType, PQParam,
+     &            err )
+
+! LA RESISTIVITE
+               call PhysicalQuantity( 'RHO', material, PQType, PQParam )
+               call MXPhysicsSet( PD, 'RHO', material, PQType, PQParam,
+     &            err)
+
+            endif
+         enddo         
+      else
+         err = FAILURE()
+         message = 'Donnees physiques => NULL()'
+         call WriteErrMessage( err, from, message )
+      endif
+      deallocate(tocheck)
+      nullify(tocheck)
+
+! INITIALISATION DE L'HISTORIQUE
+      if( useHistory(HD) )then
+         do e = 1, nbElement
+            material = getMeshElTag( MD, e, err )
+            if( isRecording(HD,material) )then
+               call InitializeElHist( HD, material, e, err )
+            endif
+         enddo
+      endif
+
 ! IMPRESSION DES VARIABLES OPTIONNELLES
       MXE%OptVar = .false.
       MXE%OptVar = OptVar
       
       if(MXE%OptVar(1))then 
-         call AddMeshOptional(MXE%MD,'CURLH1',err)
-         call AddMeshOptional(MXE%MD,'CURLH2',err)
-         call AddMeshOptional(MXE%MD,'CURLH3',err)
+         call AddMeshOptional( MXE%MD,'CURLH1', err )
+         call AddMeshOptional( MXE%MD,'CURLH2', err )
+         call AddMeshOptional( MXE%MD,'CURLH3', err )
       endif
       
       if(MXE%OptVar(2))then 
-         call AddMeshOptional(MXE%MD,'B1',err)
-         call AddMeshOptional(MXE%MD,'B2',err)
-         call AddMeshOptional(MXE%MD,'B3',err)
+         call AddMeshOptional( MXE%MD, 'B1', err )
+         call AddMeshOptional( MXE%MD, 'B2', err )
+         call AddMeshOptional( MXE%MD, 'B3', err )
       endif
       
       if(MXE%OptVar(3))then 
-         call AddMeshOptional(MXE%MD,'MATERIAL',err)
+         call AddMeshOptional(MXE%MD, 'MATERIAL', err )
       endif
      
       MXE%INITIALIZED   = .true.     
@@ -508,6 +503,7 @@
       nullify(MXE%MD)
       nullify(MXE%PD)
       nullify(MXE%QD)
+      nullify(MXE%HD)
       
       nullify(MXE%Quad3D)
       nullify(MXE%Weight3D)
@@ -528,14 +524,12 @@
 
 ! DESALLOCATION 
       deallocate(MXE%muk)
-      deallocate(MXE%champBk)                                            
+      deallocate(MXE%Bk)                                            
       deallocate(MXE%rhok)
-      deallocate(MXE%epsk)
       deallocate(MXE%dmuk)
       deallocate(MXE%gradmuk)                                        
       deallocate(MXE%dgradmuk)
-      deallocate(MXE%drhok)
-      deallocate(MXE%depsk)   
+      deallocate(MXE%drhok)  
       deallocate(MXE%H)
       deallocate(MXE%Hk)
       deallocate(MXE%GradHk)
@@ -551,12 +545,10 @@
       deallocate(MXE%elRHS)
       
       nullify(MXE%muk)
-      nullify(MXE%champBk)                                               
+      nullify(MXE%Bk)                                               
       nullify(MXE%rhok)
-      nullify(MXE%epsk)
       nullify(MXE%dmuk)
-      nullify(MXE%drhok)
-      nullify(MXE%depsk)  
+      nullify(MXE%drhok)  
       nullify(MXE%gradmuk)                                              
       nullify(MXE%dgradmuk)
       nullify(MXE%H)
@@ -574,17 +566,13 @@
       nullify(MXE%elRHS)
       
 ! LES RESIDUS
-      call MX3DResiduFinalize(MXE%RW,err)
-
-! PREISACH
-      call MXPreisachFinalize(MXE%PRD,err) 
-      nullify(MXE%PRD)   
+      call MX3DResiduFinalize(MXE%RW,err)  
       
       MXE%INITIALIZED = .false.
 
       err = OK()
       return
-      end subroutine MXEFinalize    
+      end subroutine MXEFinalize
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -693,7 +681,7 @@
          call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
          
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
-         call BkMat(MXE%elVert, MXE%Bk, jac, err)
+         call getBkMat(MXE%elVert, MXE%BkMat, jac, err)
 ! PREPARATION DE L'INTEGRATION
          tetraVert = MXE%elVert(1:3,1:4)
          AreaJac   = AreaJacobian(triaVert)
@@ -711,7 +699,7 @@
          MXE%elEdgeSign(1:MXE%elNbEdge) = 
      &   EdgeVectSign(MXE%ED,MXE%elVertInd)
      
-         call evalBkVICurl(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
+         call evalBkVICurl(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
          call getBkVICurl(MXE%HVI, BkCurlPsiH, err)        
          
          Ix = Current(tag, time, Nx, idum)
@@ -804,7 +792,7 @@
       integer                                   :: j 
       integer                                   :: n
       integer                                   :: k
-      integer                                   :: ElTag
+      integer                                   :: material
       integer                                   :: idum
       integer                                   :: LBND, UBND
       integer                                   :: HNBELDOF
@@ -835,7 +823,7 @@
       NBELDOF  = getVarNBELDOF(MXE%ED,'',err)   
 
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
-      call BkMat(MXE%elVert, MXE%Bk, jac, err)
+      call getBkMat(MXE%elVert, MXE%BkMat, jac, err)
 
 ! POUR L'INTEGRATION NUMERIQUE
       MXE%absJac3D = abs(jac)
@@ -858,12 +846,12 @@
          call getElVarCoef(MXE%ED,'H',MXE%elNumbr,SOL,MXE%H,err)
          
 ! TRANSFORMATION DES INTERPOLANTS
-         call evalBkVI(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
-!         call evalBkVIGrad(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
-         call evalBkVICurl(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
+         call evalBkVI(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
+        call evalBkVIGrad(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
+         call evalBkVICurl(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
 
          call getBkVI(MXE%HVI, MXE%BkPsiH, err)
-!         call getBkVIGrad(MXE%HVI, MXE%BkGradPsiH, err)
+        call getBkVIGrad(MXE%HVI, MXE%BkGradPsiH, err)
          call getBkVICurl(MXE%HVI, MXE%BkCurlPsiH, err)
 
          MXE%nbPsiH = getNbVI(MXE%HVI)
@@ -895,7 +883,7 @@
 
 ! TRANSFORMATION DES INTERPOLANTS
          call getNI(MXE%LNI, MXE%PhiL, err)
-         call evalBkNIGrad(MXE%LNI, MXE%Bk, err)
+         call evalBkNIGrad(MXE%LNI, MXE%BkMat, err)
          call getBkNIGrad(MXE%LNI, MXE%BkGradPhiL, err)
          MXE%nbPhiL = getNbNI(MXE%LNI)
       endif      
@@ -903,55 +891,44 @@
 !----------------------------------------------------------------------!
 !                       PRORIETES PHYSIQUES 
 
-      ElTag = getMeshElTag(MXE%MD,e,err)
+      material = getMeshElTag(MXE%MD,e,err)
 
       call MXPermeability
      &     (
-     &     MXE%PD, MXE%PRD, ElTag, e, MXE%nbQuad3D, MXE%Hk, MXE%dHkdt, 
-     &     MXE%muk, diff, err
+     &     MXE%PD, material, e, MXE%nbQuad3D, MXE%Hk, MXE%muk, err
      &     )
   
       call MXGradPermeability
      &     (
-     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
+     &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%gradmuk, err
      &     )                                                     
 
       call MXResistivity
      &     (
-     &     MXE%PD, ElTag, MXE%nbQuad3D, MXE%Hk, MXE%CurlHk, MXE%rhok,
+     &     MXE%PD, material, MXE%nbQuad3D, MXE%Hk, MXE%CurlHk, MXE%rhok,
      &     err
      &     )
 
       if(diff)then
          call MXDPermeability
      &   (
-     &   MXE%PD, MXE%PRD, ElTag, e, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
-     &   MXE%Hk, MXE%dHkdt, MXE%dmuk, err
+     &   MXE%PD, material, e, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, 
+     &   MXE%Hk, MXE%dmuk, err
      &   )
      
          call MXDGradPermeability
      &   (
-     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
+     &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
      &   MXE%dgradmuk, err
      &   )
      
          call MXDResistivity
      &   (
-     &   MXE%PD, ElTag, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
+     &   MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D, MXE%HVI, MXE%Hk, 
      &   MXE%CurlHk, MXE%drhok, err
      &   )
       endif
-      
-! !----------------------------------------------------------------------!
-! ! LE TERME DE FORCE 
-! 
-! ! EVALUATION DES POINTS DE Quad SUR L'ELEMENT COURANT
-!       call coord2CoordK
-!      &  ( 
-!      &  MXE%Quad3D, MXE%nbQuad3D, MXE%elVert, MXE%Quad3DK, err
-!      &  )
 
-!----------------------------------------------------------------------!
 
 ! REMISE A ZERO DE LA MATRICE ET DU MEMBRE DE DROITE ELEMENTAIRE  
       do i = 1, NBELDOF
@@ -1241,25 +1218,22 @@
 !======================================================================!
       subroutine MXEWriteSolution
      &  (
-     &  MXE, TSD, filename, maxTimeStep, iterNb, time, SOL, err, restart
+     &  MXE, filename, maxTimeStep, iterNb, time, dt, SOL, err, restart
      &  )
       implicit none 
 ! ARGUMENT(S)
-      type(MXEData), intent(inout)                    :: MXE
-      type(TimeSchemeData), intent(in)                :: TSD
-      character(len=*), intent(in)                    :: filename
-      integer, intent(in)                             :: maxTimeStep
-      integer, intent(in)                             :: iterNb
-      double precision, intent(in)                    :: time
-      double precision, dimension(:), intent(in)      :: SOL
-      integer, intent(out)                            :: err
-      logical, optional                               :: restart
+      type(MXEData), intent(inout)                 :: MXE
+      character(len=*), intent(in)                 :: filename
+      integer, intent(in)                          :: maxTimeStep
+      integer, intent(in)                          :: iterNb
+      double precision, intent(in)                 :: time
+      double precision, intent(in)                 :: dt
+      double precision, dimension(:), intent(in)   :: SOL
+      integer, intent(out)                         :: err
+      logical, optional                            :: restart
       
 ! VARIABLE(S)
-      integer                                   :: i
-      integer                                   :: j 
-      integer                                   :: k 
-      integer                                   :: e
+      integer                                   :: i, j, k, e
       integer                                   :: nbElement
       integer                                   :: elNbVert
       double precision, dimension(:,:), pointer :: elcoord      =>NULL()
@@ -1269,7 +1243,6 @@
       integer                                   :: nbDOF
       integer                                   :: nbOpt
       integer                                   :: nbOptDOF
-      double precision                          :: dt
       type(NodalInterp)                         :: P1DNI
       double precision, dimension(:,:), pointer :: Psi
       integer                                   :: nbPsi
@@ -1285,7 +1258,7 @@
       double precision, dimension(4,4)          :: PsiVert
       double precision, dimension(4)            :: Coeff
       double precision                          :: a,b,c
-      integer                                   :: ElTag
+      integer                                   :: material
  
 ! ALLOCATION
       call newNI(P1DNI,MXE%Quad3D,MXE%nbQuad3D,'P1DISC',err)
@@ -1391,10 +1364,10 @@
             call getMeshElPeriodicVertInd(MXE%MD,e,MXE%elVertInd,err)
 
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
-            call BkMat(MXE%elVert, MXE%Bk, jac, err)
+            call getBkMat(MXE%elVert, MXE%BkMat, jac, err)
             
 ! RECUPERATION DU MATERIAUX
-            ElTag = getMeshElTag(MXE%MD, e, err)
+            material = getMeshElTag(MXE%MD, e, err)
             
 !----------------------------------------------------------------------!
 !                       LE CHAMP MAGNETIQUE (VECTORIEL)
@@ -1407,8 +1380,9 @@
                call getElVarCoef(MXE%ED,'H',MXE%elNumbr,SOL,MXE%H,err)
 
 ! TRANSFORMATION DES INTERPOLANTS
-               call evalBkVI(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
-               call evalBkVICurl(MXE%HVI, MXE%Bk, MXE%elEdgeSign, err)
+               call evalBkVI(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
+               call evalBkVICurl(MXE%HVI, MXE%BkMat, MXE%elEdgeSign,
+     &            err)
 
                MXE%nbPsiH = getNbVI(MXE%HVI)
 
@@ -1490,12 +1464,15 @@
 
 ! LA DENSITE DE FLUX MAGNETIQUE
             if( MXE%OptVar(2) )then
+               call MXFluxDensity ( MXE%PD, material, e, MXE%nbQuad3D,
+     &            MXE%Hk, MXE%Bk, err )
+
 ! COMPOSANTE 1            
 ! INTEGRATION
                RHS = 0.0d0
                do k = 1,MXE%nbQuad3D
                   RHS(1:4) = RHS(1:4) 
-     &          + MXE%champBk(1,k)*Psi(1:4,k)*MXE%Weight3D(k)
+     &          + MXE%Bk(1,k)*Psi(1:4,k)*MXE%Weight3D(k)
                enddo
             
 ! PROJECTION            
@@ -1516,7 +1493,7 @@
                RHS = 0.0d0
                do k = 1,MXE%nbQuad3D
                   RHS(1:4) = RHS(1:4) 
-     &          + MXE%champBk(2,k)*Psi(1:4,k)*MXE%Weight3D(k)
+     &          + MXE%Bk(2,k)*Psi(1:4,k)*MXE%Weight3D(k)
                enddo
             
 ! PROJECTION            
@@ -1537,7 +1514,7 @@
                RHS = 0.0d0
               do k = 1,MXE%nbQuad3D
                   RHS(1:4) = RHS(1:4) 
-     &          + MXE%champBk(3,k)*Psi(1:4,k)*MXE%Weight3D(k)
+     &          + MXE%Bk(3,k)*Psi(1:4,k)*MXE%Weight3D(k)
                enddo
             
 ! PROJECTION            
@@ -1557,18 +1534,16 @@
 ! MATERIAUX            
             if(MXE%OptVar(3))then 
 ! ECRITURE            
-               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
-               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
-               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
-               write(IOS_SOL, '(E23.16)') 1.0d0*elTag
+               write(IOS_SOL, '(E23.16)') 1.0d0*material
+               write(IOS_SOL, '(E23.16)') 1.0d0*material
+               write(IOS_SOL, '(E23.16)') 1.0d0*material
+               write(IOS_SOL, '(E23.16)') 1.0d0*material
             endif                                 
          enddo         
       endif    
 
 ! AUTRES DONNEES NECESSAIRES AU REDEMARRAGE (NON LUES PAR LE POSTPROC)  
 ! RECUPERATION DES PAS DE TEMPS COURANTS   
-      dt = getTimeStep(TSD, err)
-
       write(IOS_SOL, '(E23.16)')  time
       write(IOS_SOL, '(E23.16)')  dt
       write(IOS_SOL, '(E23.16)')  MXE%ACLOSS
@@ -1824,13 +1799,13 @@
          return
       endif
 
-! ON VA CHERCHER L'HISTORIQUE DE PREISACH SI NECESSAIRE
-      if( RESTART .and. usePreisach(MXE%PRD) )then
-          call MXReadGlobalPH( MXE%PRD, iterNb, err )
+! ON VA CHERCHER L'HISTORIQUE SI NECESSAIRE
+      if( RESTART .and. useHistory(MXE%HD) )then
+          call MXEReadHistory( MXE, iterNb, err )
       endif
       if(err /= 0) then
          err = FAILURE()
-         message = 'MXEReadGlobalPH'
+         message = 'MXEReadHistory'
          call WriteErrMessage(err,from, message)
          return
       endif
@@ -1906,7 +1881,7 @@
       
       err = OK()
       return
-      end subroutine MXESolutionUpdate   
+      end subroutine MXESolutionUpdate
 !======================================================================!
 !                                                                      !
 !======================================================================! 
@@ -1974,6 +1949,171 @@
       err = OK()
       return
       end subroutine  MXETimeStepUpdate
+!======================================================================!
+! MISE A JOUR DE LA STRUCTURE D'HISTORIQUE                             !
+!======================================================================!
+      subroutine MXEHistoryUpdate( MXE, SOL, err )
+      implicit none
+! ARGUMENTS
+      type(MXEData), intent(inout)                    :: MXE
+      double precision, dimension(:), intent(in)      :: SOL
+      integer, intent(out)                            :: err
+
+! VARIABLE(S) 
+      integer                                         :: e, k
+      integer                                         :: material
+      integer                                         :: nbElement
+      double precision                                :: jac
+      double precision, dimension(3,3)                :: BkMat
+
+! MISE A JOUR DE L'HISTORIQUE
+      write(IOS_STDOUT,'(a)') 'Mise a jour de l''historique'
+
+
+! RECUPERATION DE DONNEES         
+      nbElement  = getMeshNbElement( MXE%MD, err )
+
+! BOUCLE SUR LES ELEMENTS
+      do e = 1, nbElement
+
+! RECUPERATION DU MATERIAUX AVEC HISTORIQUE
+         material = getMeshElTag( MXE%MD, e, err )
+         if( isRecording(MXE%HD,material) )then
+
+! ON VA CHERCHER LA NUMEROTATION LOCALE
+            call getMeshElNumbr(MXE%MD, e, MXE%elNumbr, err)
+            call getMeshElVertex(MXE%MD, e, MXE%elVert, err)
+            call getMeshElPeriodicVertInd( MXE%MD, e, MXE%elVertInd,
+     &              err)
+
+! LA MATRICE DE TRANSFORMATION DES DERIVEES
+            call getBkMat(MXE%elVert, MXE%BkMat, jac, err)
+         
+            if( getVarDOF(MXE%ED, 'H', err) > 0)then      
+! L'ORIENTATION DES ARRETES
+               MXE%elEdgeSign(1:MXE%elNbEdge) = 
+     &            EdgeVectSign( MXE%ED, MXE%elVertInd )
+     
+! LES COEFFICIENTS 
+               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, SOL,
+     &                  MXE%H, err)
+
+! TRANSFORMATION DES INTERPOLANTS
+               call evalBkVI( MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err )
+
+! INTERPOLATION DE H EN TOUT POINT DE Quad
+               call InterpBkVI( MXE%HVI, MXE%H, MXE%Hk, err )
+
+            endif
+
+! MISE A JOUR DE L'HISTORIQUE LOCAL
+            call UpdateElHist( MXE%HD, MXE%Hk, material, e, err)
+
+         endif
+
+      enddo      
+
+      return
+      end subroutine MXEHistoryUpdate
+!======================================================================!
+! ECRITURE DE L'HISTORIQUE DE L'HISTORIQUE                             !
+!======================================================================!
+      subroutine MXEWriteHistory( MXE, iterNb, err )
+      implicit none
+! ARGUMENTS
+      type(MXEData), intent(inout)                    :: MXE
+      integer, intent(in)                             :: iterNb
+      integer, intent(out)                            :: err
+
+! VARIABLE(S) 
+      integer                                         :: e, k
+      integer                                         :: material
+      integer                                         :: nbElement
+
+! VERIFICATION D'UNE SOLUTION VALIDE
+      if( iterNb < 0 )then
+         err = OK()
+         return
+      endif
+
+! RECUPERATION DES DONNEES
+      nbElement  = getMeshNbElement( MXE%MD, err )
+
+! ECRITURE DE L'HISTORIQUE
+      write(IOS_STDOUT,'(a)') 'Ecriture de l''historique'
+
+! ON REMPLACE LE FICHIER D'HISTORIQUE PRECEDENT
+      open( unit=IOS_HIST, file='Daryl.hist', status='replace' )
+      write(IOS_HIST, '(i0)') iterNb
+
+      do e = 1, nbElement
+         material = getMeshElTag( MXE%MD, e, err )
+         if( isRecording(MXE%HD,material) )then
+            write(IOS_HIST,*)
+            call WriteElHist( MXE%HD, material, e, err )
+         endif
+      enddo
+
+! FERMETURE DU FICHIER
+      close(IOS_HIST)
+
+      return
+      end subroutine MXEWriteHistory
+!======================================================================!
+! LECTURE DU FICHIER D'HISTORIQUE ENREGISTRE                           !
+!======================================================================!
+      subroutine MXEReadHistory( MXE, iterNb, err )
+      implicit none
+! ARGUMENTS
+      type(MXEData), intent(inout)                 :: MXE
+      integer, intent(in)                          :: iterNb
+      integer, intent(out)                         :: err
+
+! VARIABLE(S) 
+      integer                                      :: e, k
+      integer                                      :: material
+      integer                                      :: nbElement
+      integer                                      :: iterNb_check
+      character(len=CST_BUFFLEN)                   :: from
+      character(len=CST_BUFFLEN)                   :: message = ''   
+
+! INITIALISATION
+      from = 'MXEReadHistory'
+
+! RECUPERATION DES DONNEES
+      nbElement  = getMeshNbElement( MXE%MD, err )
+
+! ECRITURE DE L'HISTORIQUE
+      write(IOS_STDOUT,'(a)') 'Lecture de l''historique'
+
+! OUVERTURE DU FICHIER
+      open( unit=IOS_HIST, file='Daryl.hist', status='old',
+     &      action='read')
+
+! VERIFICATION
+      read(IOS_HIST,*) iterNb_check
+      if( iterNb /= iterNb_check )then
+         err = FAILURE()
+         message = 'Le fichier d''historique Daryl.hist ne correspond&
+     & pas a la solution de depart'
+         call WriteErrMessage( err, from, message )
+         return
+      endif   
+
+! LECTURE DE L'HISTORIQUE
+      do e = 1, nbElement
+         material = getMeshElTag(MXE%MD, e, err)
+         if( isRecording(MXE%HD,material) )then
+            read(IOS_HIST,*)
+            call ReadElHist( MXE%HD, material, e, err )
+         endif
+      enddo
+
+! FERMETURE DU FICHIER
+      close(IOS_HIST)
+
+      return
+      end subroutine MXEReadHistory 
 !======================================================================!
 !                                                                      !
 !======================================================================!
