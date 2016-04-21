@@ -771,6 +771,7 @@
 #ifdef MAXWELL_
       if(associated(NLS%MXE))       deallocate(NLS%MXE)
       if(associated(NLS%MXPD))      deallocate(NLS%MXPD)
+      if(associated(NLS%MXHD))      deallocate(NLS%MXHD)
 #endif
 #ifdef NAVIER_STOKES_      
       if(associated(NLS%NSE))       deallocate(NLS%NSE)

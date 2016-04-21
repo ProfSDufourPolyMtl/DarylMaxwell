@@ -81,12 +81,17 @@
       double precision,dimension(:,:,:,:),pointer  :: drhok    => NULL()
 
 ! CHAMP MAGNETIQUE
-      double precision,dimension(:), pointer       :: H        => NULL()    
-      double precision,dimension(:,:), pointer     :: Hk       => NULL()
+      double precision,dimension(:),pointer        :: H        => NULL()    
+      double precision,dimension(:,:),pointer      :: Hk       => NULL()
       double precision,dimension(:,:,:),pointer    :: GradHk   => NULL()
-      double precision,dimension(:,:), pointer     :: CurlHk   => NULL()
+      double precision,dimension(:,:),pointer      :: CurlHk   => NULL()
       double precision,dimension(:),pointer        :: dHdt     => NULL()
       double precision,dimension(:,:),pointer      :: dHkdt    => NULL()
+
+! PERTES
+      logical,dimension(:),pointer              :: activeMat   => NULL()
+      double precision,dimension(:),pointer     :: JouleLoss   => NULL()
+      double precision,dimension(:),pointer     :: HystLoss    => NULL()
 
 ! INTERPOLANT VECTORIEL
       type(VectInterp)                             :: HVI      
@@ -198,7 +203,6 @@
       integer                                      :: nbElement
       integer                                      :: nbMaterial
       integer                                      :: material
-      logical, dimension(:), pointer               :: tocheck  => NULL()
       
       character(len=32)                            :: PQType
       double precision, dimension(MAXPARAM)        :: PQParam
@@ -338,6 +342,10 @@
       if(err==0) allocate(MXE%dHdt(MAXNBELDOF),stat=err)
       if(err==0) allocate(MXE%dHkdt(3,MAXQUAD),stat=err)
 
+      if(err==0) allocate(MXE%activeMat(nbMaterial),stat=err)
+      if(err==0) allocate(MXE%JouleLoss(nbMaterial),stat=err)
+      if(err==0) allocate(MXE%HystLoss(nbMaterial),stat=err)
+
       if(err==0) allocate(MXE%L(MAXNBELDOF),stat=err)
       
       if(err==0) allocate(MXE%elVertInd(MAXNBELDOF), stat=err)
@@ -400,20 +408,13 @@
       endif 
 
 ! INITIALISATION DES MATERIAUX
-         allocate( tocheck(nbMaterial), stat=err )
-         if(err/=0)then
-            err = MEMORY_ERR()
-            message = 'memoire insuffisante'
-            call WriteErrMessage( err, from, message )
-            return
-         endif
-         tocheck = .true.
+         MXE%activeMat = .false.
 
          do e = 1, nbElement
-
             material = getMeshElTag( MD, e, err )
-            if(tocheck(material))then
-               tocheck(material) = .false.
+
+            if( .not. MXE%activeMat(material) )then
+               MXE%activeMat(material) = .true.
 
 ! LA PERMEABILITE
                call PhysicalQuantity( 'MU', material, PQType, PQParam )
@@ -432,8 +433,6 @@
          message = 'Donnees physiques => NULL()'
          call WriteErrMessage( err, from, message )
       endif
-      deallocate(tocheck)
-      nullify(tocheck)
 
 ! INITIALISATION DE L'HISTORIQUE
       if( useHistory(HD) )then
@@ -463,6 +462,27 @@
       
       if(MXE%OptVar(3))then 
          call AddMeshOptional(MXE%MD, 'MATERIAL', err )
+      endif
+
+   ! PREPARATION DU FICHIER DE PERTES
+      if(MXE%OptVar(4))then 
+         call AddMeshOptional(MXE%MD, 'LOSSES', err )
+
+         open( unit=IOS_LOSS, file='DarylLosses.txt', status='replace' )
+         
+         write(IOS_LOSS,'(a23)',advance='no') 'Time..................|'
+         do material = 1, nbMaterial
+            if( MXE%activeMat(material) )then
+               write(IOS_LOSS,'(i5,a18)',advance='no')
+     &            material, ': Joule..........|'
+               write(IOS_LOSS,'(i5,a18)',advance='no')
+     &            material, ': Hysteresis.....|'
+            endif
+         enddo
+         write(IOS_LOSS,*) ''
+
+         close(IOS_LOSS)
+
       endif
      
       MXE%INITIALIZED   = .true.     
@@ -536,6 +556,9 @@
       deallocate(MXE%CurlHk)   
       deallocate(MXE%dHdt)
       deallocate(MXE%dHkdt)
+      deallocate(MXE%activeMat)
+      deallocate(MXE%JouleLoss)
+      deallocate(MXE%HystLoss)
       deallocate(MXE%L)   
       deallocate(MXE%elVertInd)
       deallocate(MXE%elVert)
@@ -557,6 +580,9 @@
       nullify(MXE%CurlHk)   
       nullify(MXE%dHdt)
       nullify(MXE%dHkdt)
+      nullify(MXE%activeMat)
+      nullify(MXE%JouleLoss)
+      nullify(MXE%HystLoss)
       nullify(MXE%L)   
       nullify(MXE%elVertInd)
       nullify(MXE%elVert)
@@ -1088,18 +1114,6 @@
             return
          end select
          
-! CALCUL DU AC-LOSS (PAS SUPER OPTIMAL, MAIS CA FAIT LA JOB)
-         do k = 1, MXE%nbQuad3D
-            do j = 1, 3
-               do i = 1, 3
-                  MXE%ACLOSS = MXE%ACLOSS
-     &                       + MXE%rhok(i,j,k)*MXE%CurlHk(j,k)
-     &                       * MXE%CurlHk(i,k)*MXE%weight3D(k)
-     &                       * MXE%absJac3D
-               enddo
-            enddo
-         enddo
-
 ! ON ASSEMBLE LE TOUT
 ! ASSEMBLAGE POUR LES METHODES PROJETEES
          if(buildMat .and. pkrylov) then
@@ -1235,6 +1249,7 @@
 ! VARIABLE(S)
       integer                                   :: i, j, k, e
       integer                                   :: nbElement
+      integer                                   :: nbMaterial
       integer                                   :: elNbVert
       double precision, dimension(:,:), pointer :: elcoord      =>NULL()
       character(len=CST_BUFFLEN)                :: filename_ext = ''
@@ -1352,8 +1367,13 @@
          call DLLTFACTORIZE(4,ProjMat,err)
          
 ! RECUPERATION DE DONNEES         
-         elNbVert  = getElNbVert(MXE%ED,err)
-         nbElement = getMeshNbElement(MXE%MD, err)
+         elNbVert   = getElNbVert( MXE%ED, err )
+         nbElement  = getMeshNbElement( MXE%MD, err)
+         nbMaterial = getMeshNbElTag( MXE%MD, err )
+
+! INITIALISATION DES PERTES
+         MXE%JouleLoss(1:nbMaterial) = 0.0d0
+         MXE%HystLoss(1:nbMaterial)  = 0.0d0
 
 ! BOUCLE SUR LES ELEMENTS
          do e = 1, nbElement
@@ -1365,6 +1385,9 @@
 
 ! LA MATRICE DE TRANSFORMATION DES DERIVEES
             call getBkMat(MXE%elVert, MXE%BkMat, jac, err)
+
+! POUR L'INTEGRATION NUMERIQUE
+            MXE%absJac3D = abs(jac)
             
 ! RECUPERATION DU MATERIAUX
             material = getMeshElTag(MXE%MD, e, err)
@@ -1464,7 +1487,7 @@
 
 ! LA DENSITE DE FLUX MAGNETIQUE
             if( MXE%OptVar(2) )then
-               call MXFluxDensity ( MXE%PD, material, e, MXE%nbQuad3D,
+               call MXFluxDensity( MXE%PD, material, e, MXE%nbQuad3D,
      &            MXE%Hk, MXE%Bk, err )
 
 ! COMPOSANTE 1            
@@ -1538,9 +1561,54 @@
                write(IOS_SOL, '(E23.16)') 1.0d0*material
                write(IOS_SOL, '(E23.16)') 1.0d0*material
                write(IOS_SOL, '(E23.16)') 1.0d0*material
-            endif                                 
-         enddo         
-      endif    
+            endif
+
+! CALCUL DES PERTES
+            if(MXE%OptVar(4))then
+   ! PERTES JOULE
+               call MXResistivity( MXE%PD, material, MXE%nbQuad3D,
+     &            MXE%Hk, MXE%CurlHk, MXE%rhok, err )
+
+               do k = 1, MXE%nbQuad3D
+               do j = 1, 3
+               do i = 1, 3
+                  MXE%JouleLoss(material) = MXE%JouleLoss(material) +
+     &               MXE%rhok(i,j,k)*MXE%CurlHk(j,k)*MXE%CurlHk(i,k)*
+     &               MXE%weight3D(k)*MXE%absJac3D
+               enddo
+               enddo
+               enddo
+
+   ! PERTES HYSTERESIS
+            endif
+
+
+         enddo
+
+! ECRITURE DES PERTES
+         if(MXE%OptVar(4))then
+            open( unit=IOS_LOSS, file='DarylLosses.txt', status='old',
+     &         position='append' )
+            
+            write(IOS_LOSS,'(E23.16)',advance='no') time
+            do material = 1, nbMaterial
+               if( MXE%activeMat(material) )then
+   ! CALCUL DES PERTES TOTALE
+                  MXE%ACLOSS = MXE%ACLOSS + MXE%JouleLoss(material)
+   ! ECRITURE
+                  write(IOS_LOSS,'(E23.16)',advance='no')
+     &               MXE%JouleLoss(material)
+                  write(IOS_LOSS,'(E23.16)',advance='no')
+     &               MXE%HystLoss(material)
+               endif
+            enddo
+            write(IOS_LOSS,*) ''
+
+            close(IOS_LOSS)
+         endif
+
+      endif
+
 
 ! AUTRES DONNEES NECESSAIRES AU REDEMARRAGE (NON LUES PAR LE POSTPROC)  
 ! RECUPERATION DES PAS DE TEMPS COURANTS   
@@ -1550,15 +1618,6 @@
       write(IOS_SOL, '(E23.16)')  MXE%current
       
       close(IOS_SOL)
-
-! ECRITURE DE LA PERTE AC
-!       open
-!      &   (
-!      &   unit=IOS_ACL,file=trim(IOS_ACLFILE),action='write',
-!      &   position='append'
-!      &   )
-!       write(IOS_ACL, '(E23.16,1x,E23.16)') time, MXE%ACLOSS
-!       close(IOS_ACL)
       
       call delNI(P1DNI,err)
 

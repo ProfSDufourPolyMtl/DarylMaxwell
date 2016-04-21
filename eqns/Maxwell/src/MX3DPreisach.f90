@@ -111,10 +111,10 @@
       double precision, dimension(nbSphQuad), parameter, private
      &                                             :: SphWeight =
      &  (/
-     &  1.333333333333333d-01,  1.333333333333333d-01,
-     &  1.333333333333333d-01,  1.500000000000000d-01,
-     &  1.500000000000000d-01,  1.500000000000000d-01,
-     &  1.500000000000000d-01
+     &  2.666666666666667d-01,  2.666666666666667d-01,
+     &  2.666666666666667d-01,  3.000000000000000d-01,
+     &  3.000000000000000d-01,  3.000000000000000d-01,
+     &  3.000000000000000d-01
      &  /)
       
 !======================================================================!
@@ -266,7 +266,7 @@
    ! ALPHA A SATURATION
       AB%Asat     = 0.5d0*PQParam(6)
    ! FONCTION D'EVERETT A SATURATION
-      AB%E0       = 2.0d0*PQParam(7)/mu0
+      AB%E0       = PQParam(7)/mu0
    ! PARAMETRE DE COERCITIVITE POUR LA FONCTION D'EVERETT ANALYTIQUE
       coer        = PQParam(8)
 

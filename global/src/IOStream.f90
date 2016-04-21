@@ -29,6 +29,7 @@
       integer, parameter                  :: IOS_MASS          = 25
       integer, parameter                  :: IOS_VOL           = 26
       integer, parameter                  :: IOS_HIST          = 27
+      integer, parameter                  :: IOS_LOSS          = 28
 
 ! NOMS DES FICHIERS D'ENTREE-SORTIE
       character(len=16), parameter :: IOS_DATAFILE  ='Daryl.data'
@@ -36,6 +37,7 @@
       character(len=16), parameter :: IOS_LOGFILE   ='Daryl.log'
       character(len=16), parameter :: IOS_SOLFILE   ='Daryl.sol'
       character(len=16), parameter :: IOS_HISTFILE  ='Daryl.hist'
+      character(len=16), parameter :: IOS_LOSSFILE  ='DarylLosses.txt'
       character(len=32), parameter :: IOS_QUAD1DFILE=
      &                                './quad/Quadrature1D.dat'
       character(len=32), parameter :: IOS_QUAD2DFILE=

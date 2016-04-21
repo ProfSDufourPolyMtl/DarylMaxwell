@@ -175,7 +175,7 @@
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
       integer, intent(out)                               :: err 
-      
+
 ! FINALISATION 
       deallocate(PD%mu)
       deallocate(PD%rho)
