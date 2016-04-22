@@ -466,8 +466,6 @@
 
    ! PREPARATION DU FICHIER DE PERTES
       if(MXE%OptVar(4))then 
-         call AddMeshOptional(MXE%MD, 'LOSSES', err )
-
          open( unit=IOS_LOSS, file='DarylLosses.txt', status='replace' )
          
          write(IOS_LOSS,'(a23)',advance='no') 'Time..................|'
