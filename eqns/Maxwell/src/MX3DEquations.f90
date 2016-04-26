@@ -162,6 +162,7 @@
 ! ! FONCTIONS DE SERVICES INTERNES
       private                                   :: MXEAssemblySetup
       private                                   :: MXEReadSolution
+      private                                   :: FILL0
 
       contains      
 
@@ -462,25 +463,6 @@
       
       if(MXE%OptVar(3))then 
          call AddMeshOptional(MXE%MD, 'MATERIAL', err )
-      endif
-
-   ! PREPARATION DU FICHIER DE PERTES
-      if(MXE%OptVar(4))then 
-         open( unit=IOS_LOSS, file='DarylLosses.txt', status='replace' )
-         
-         write(IOS_LOSS,'(a23)',advance='no') 'Time..................|'
-         do material = 1, nbMaterial
-            if( MXE%activeMat(material) )then
-               write(IOS_LOSS,'(i5,a18)',advance='no')
-     &            material, ': Joule..........|'
-               write(IOS_LOSS,'(i5,a18)',advance='no')
-     &            material, ': Hysteresis.....|'
-            endif
-         enddo
-         write(IOS_LOSS,*) ''
-
-         close(IOS_LOSS)
-
       endif
      
       MXE%INITIALIZED   = .true.     
@@ -1251,8 +1233,6 @@
       integer                                   :: elNbVert
       double precision, dimension(:,:), pointer :: elcoord      =>NULL()
       character(len=CST_BUFFLEN)                :: filename_ext = ''
-      integer                                   :: nbOfZero     = 0
-      integer                                   :: nbz
       integer                                   :: nbDOF
       integer                                   :: nbOpt
       integer                                   :: nbOptDOF
@@ -1285,7 +1265,6 @@
       
 ! ATTRIBUTION DU NOM DE FICHIER
       filename_ext = trim(filename)
-      nbOfZero = FLOOR(LOG10(1.0d0*maxTimeStep))
       
       if(iterNb >= 0) then 
          filename_ext = trim(filename_ext)//'_'
@@ -1293,17 +1272,8 @@
          filename_ext = trim(filename_ext)//'_err_'
       endif
  
-      if(iterNb == 0)then
-         nbz = 0
-      else
-         nbz = FLOOR(LOG10(1.0d0*abs(iterNb)))
-      endif
-
-      if(nbOfZero /= 0 .and.  nbz < nbOfZero)then
-         do i = 1, nbOfZero - nbz
-            filename_ext = trim(filename_ext)//'0'
-         enddo
-      endif
+      filename_ext = trim(filename_ext)//
+     &   trim( FILL0( iterNb, maxTimeStep ) )
 
 ! GESTION DU REDEMARRAGE
       idum = iterNb
@@ -1588,15 +1558,15 @@
             open( unit=IOS_LOSS, file='DarylLosses.txt', status='old',
      &         position='append' )
             
-            write(IOS_LOSS,'(E23.16)',advance='no') time
+            write(IOS_LOSS,'(E24.16)',advance='no') time
             do material = 1, nbMaterial
                if( MXE%activeMat(material) )then
    ! CALCUL DES PERTES TOTALE
                   MXE%ACLOSS = MXE%ACLOSS + MXE%JouleLoss(material)
    ! ECRITURE
-                  write(IOS_LOSS,'(E23.16)',advance='no')
+                  write(IOS_LOSS,'(E24.16)',advance='no')
      &               MXE%JouleLoss(material)
-                  write(IOS_LOSS,'(E23.16)',advance='no')
+                  write(IOS_LOSS,'(E24.16)',advance='no')
      &               MXE%HystLoss(material)
                endif
             enddo
@@ -1625,11 +1595,8 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXEReadSolution
-     &  (
-     &  MXE, filename, maxTimeStep, timeStep, t, dt, SOL, RESTART, 
-     &  err
-     &  )
+      subroutine MXEReadSolution( MXE, filename, maxTimeStep, timeStep,
+     &   t, dt, SOL, RESTART, err )
 ! ARGUMENT(S)
       type(MXEData), intent(inout)                    :: MXE
       character(len=*), intent(in)                    :: filename
@@ -1716,8 +1683,8 @@
 ! C'EST UN FICHIER DE REDEMARRAGE
          restart = .true.
          do i = 2, MAXNBSOL 
-            call 
-     &      MXEReadRestartSOL(MXE,iterNb,maxTimeStep,t(i),SOL(i)%DP,err) 
+            call MXEReadRestartSOL( MXE, iterNb, maxTimeStep, t(i), 
+     &         SOL(i)%DP, err ) 
          enddo
       else
          err = FAILURE()
@@ -1731,7 +1698,8 @@
 !======================================================================!
 !                                                                      !
 !======================================================================! 
-      subroutine MXEReadRestartSOL(MXE, iterNb, maxTimeStep, t,SOL, err)
+      subroutine MXEReadRestartSOL( MXE, iterNb, maxTimeStep, t, SOL,
+     &   err)
       implicit none
 ! ARGUMENTS
       type(MXEData), intent(inout)                    :: MXE
@@ -1747,8 +1715,6 @@
       double precision                          :: ddum
       integer                                   :: nbDOF
       integer                                   :: nbOptDOF
-      integer                                   :: nbz
-      integer                                   :: nbOfZero
       character(len=CST_BUFFLEN)                :: filename_ext = ''
       
       character(len=CST_BUFFLEN)                :: from
@@ -1762,16 +1728,10 @@
       iterNb = iterNb-1
 
 ! IDENTIFICATION DU PROCHAIN FICHIER A CONSULTER
-      nbOfZero = FLOOR(LOG10(1.0d0*maxTimeStep))
       filename_ext = './sol/iter_'
-      nbz = 0
-      if(iterNb/=0) nbz = FLOOR(LOG10(1.0d0*abs(iterNb)))
 
-      if(nbOfZero /= 0 .and.  nbz < nbOfZero)then
-         do i = 1, nbOfZero - nbz
-            filename_ext = trim(filename_ext)//'0'
-         enddo
-      endif
+      filename_ext = trim(filename_ext)//
+     &   trim( FILL0( iterNb, maxTimeStep ) )
          
       idum = iterNb
       if(idum < 0) idum = 0 
@@ -1809,10 +1769,8 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXESolutionInitialize
-     &  (
-     &  MXE, maxTimeStep, iterNb, t, dt, SOL, RESTART, err
-     &  )
+      subroutine MXESolutionInitialize( MXE, maxTimeStep, iterNb, t, 
+     &   dt, SOL, RESTART, err )
       implicit none     
 ! ARGUMENT(S)
       type(MXEData), intent(inout)                    :: MXE
@@ -1826,6 +1784,8 @@
       
 ! VARIABLES
       integer                                         :: i
+      integer                                         :: material
+      integer                                         :: nbMaterial
       integer                                         :: nbDOF
       double precision                                :: ti, tf
       character(len=CST_BUFFLEN)                      :: from
@@ -1844,11 +1804,8 @@
       endif   
 
 ! ON VERIFIE S'IL Y EN A UNE FOURINE DANS UN FICHIER ET ON ECRASE
-      call MXEReadSolution
-     &  (
-     &  MXE, 'Daryl.sol', maxTimeStep, iterNb, t, dt, SOL, RESTART, 
-     &  err
-     &  )     
+      call MXEReadSolution(MXE, 'Daryl.sol', maxTimeStep, iterNb, t,
+     &   dt, SOL, RESTART, err )     
       if(err /= 0) then
          err = FAILURE()
          message = 'MXEReadSolution'
@@ -1866,8 +1823,32 @@
          call WriteErrMessage(err,from, message)
          return
       endif
-      
-      if(.not. RESTART)then   
+
+
+! NOUVELLE SIMULATION
+      if(.not. RESTART)then
+
+! ECRITURE DE L'EN-TETE DU FICHIER DE PERTES
+      if(MXE%OptVar(4))then 
+         nbMaterial = getMeshNbElTag( MXE%MD, err )
+         open( unit=IOS_LOSS, file='DarylLosses.txt', status='replace' )
+
+         write(IOS_LOSS,'(a24)',advance='no') ' Time..................|'
+         do material = 1, nbMaterial
+            if( MXE%activeMat(material) )then
+               write(IOS_LOSS,'(a24)',advance='no')
+     &            ' '//trim(FILL0(material,9999))//
+     &            trim(itoaF95(material))//':Joule............|'
+               write(IOS_LOSS,'(a24)',advance='no')
+     &            ' '//trim(FILL0(material,9999))//
+     &            trim(itoaF95(material))//':Hysteresis.......|'
+            endif
+         enddo
+         write(IOS_LOSS,*) ''
+         
+         close(IOS_LOSS)
+      endif
+
 ! IMPOSITION DES CONDITIONS FRONTIERES
          t(1)  = 0.0d0
          call MXEBoundaryCondition(MXE, t(1), SOL(1)%DP, err)
@@ -2171,6 +2152,36 @@
 
       return
       end subroutine MXEReadHistory 
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      function FILL0( nb, maxNb )
+! ARGUMENTS
+      integer                                      :: nb, maxNb
+! SORTIE
+      character(len=CST_BUFFLEN)                   :: FILL0
+
+! VARIABLES
+      integer                                      :: nbOfZero, nbz, i
+
+! INITIALISATION
+      FILL0 = ''
+
+      nbOfZero = FLOOR(LOG10(1.0d0*maxNb))
+      if( nb == 0)then
+         nbz = 0
+      else
+         nbz = FLOOR(LOG10(1.0d0*abs(nb)))
+      endif
+
+      if(nbOfZero /= 0 .and.  nbz < nbOfZero)then
+         do i = 1, nbOfZero - nbz
+            FILL0 = trim(FILL0)//'0'
+         enddo
+      endif
+
+      return
+      end function
 !======================================================================!
 !                                                                      !
 !======================================================================!
