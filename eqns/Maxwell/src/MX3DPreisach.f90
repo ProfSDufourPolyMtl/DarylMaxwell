@@ -30,9 +30,9 @@
 ! defaultSize DOIT ETRE UNE PUISSANCE DE 2
       integer, parameter, private                  :: defaultSize = 8
 ! N2 = (N-1)/2  CORRESPOND A L'INDICE A SATURATION
-      integer, parameter, private                  :: N2 = 127
+      integer, parameter, private                  :: N2 = 250
 ! NOMBRE MAXIMAL DE POINTS DAS L'HISTORIQUE
-      integer, parameter, private                  :: maxPrevSize = 256
+      integer, parameter, private                  :: maxPrevSize = 250
 ! MU0
       double precision, private                    :: mu0 = 0.0d0
 
@@ -125,11 +125,10 @@
       double precision,dimension(-N2:N2)           :: alpha    = 0.0d0
       double precision                             :: da       = 0.0d0
       double precision                             :: Asat     = 0.0d0
-      double precision                             :: E0       = 0.0d0
       double precision,dimension(-N2:N2,-N2:N2)    :: E        = 0.0d0
       double precision,dimension(-N2:N2,-N2:N2)    :: dEda     = 0.0d0
       double precision,dimension(-N2:N2,-N2:N2)    :: dEdb     = 0.0d0
-      double precision                             :: dble2int = 0.0d0
+      double precision                             :: H2ind    = 0.0d0
       logical                                      :: init = .false.
       end type AlphaBeta
 !======================================================================!
@@ -148,12 +147,10 @@
 !======================================================================!
       type, private :: ScalarPreisach
       integer                                      :: n         = 0
-      double precision                             :: lastH     = 0.0d0
-      double precision                             :: lastMax   = 0.0d0
-      double precision                             :: lastMin   = 0.0d0
-      integer(kind=1),dimension(:),allocatable     :: prevMax
-      integer(kind=1),dimension(:),allocatable     :: prevMin
+      double precision                             :: prevH     = 0.0d0
       double precision                          :: partialSum   = 0.0d0
+      double precision,dimension(:),allocatable    :: prevMax
+      double precision,dimension(:),allocatable    :: prevMin
       end type ScalarPreisach
 !======================================================================!
 !                                                                      !
@@ -183,10 +180,9 @@
       private                             :: tempScalarPreisach
       private                             :: dynamicScalarPreisachHist
 
-      private                             :: interpE
+      private                             :: Everett
       private                             :: proj
       private                             :: getIndex
-      private                             :: clamp
 
       contains
 !----------------------------------------------------------------------!
@@ -208,8 +204,8 @@
       
 ! VARIABLES
       type(AlphaBeta), target                      :: AB
-      integer                                      :: EverettType
-      double precision                             :: coer
+      integer                                      :: EID
+      double precision                             :: Msat, coer
       double precision, dimension(-N2:N2)          :: x
       double precision                             :: dx
       double precision                             :: p
@@ -260,13 +256,13 @@
    ! PERMEABILITE DU VIDE (VALEUR PRIVEE DU MODULE DE PREISACH) 
       mu0         = PQParam(1)
    ! CHOIX DE LA FONCTION D'EVERETT NORMALISEE
-      EverettType = NINT( PQParam(2) )
+      EID         = NINT( PQParam(2) )
    ! DIRECTION INITIALE DE MAGNETISATION
       AB%initMsat = PQParam(3:5)
    ! ALPHA A SATURATION
       AB%Asat     = 0.5d0*PQParam(6)
    ! FONCTION D'EVERETT A SATURATION
-      AB%E0       = PQParam(7)/mu0
+      Msat        = PQParam(7)/mu0
    ! PARAMETRE DE COERCITIVITE POUR LA FONCTION D'EVERETT ANALYTIQUE
       coer        = PQParam(8)
 
@@ -277,7 +273,7 @@
       enddo
 
 ! CHOIX DES DONNEES
-      select case( EverettType )
+      select case( EID )
       case(1)
 
    ! FACTEUR DE FORME
@@ -322,7 +318,7 @@
       AB%da            = AB%alpha(1)-AB%alpha(0)
 
 ! MISE A L'ECHELLE DE B (3D)
-      AB%E = AB%E0*AB%E
+      AB%E = AB%E*Msat
 
 ! DERIVEE DE EVERETT
       do i = -N2, N2
@@ -353,7 +349,7 @@
       enddo 
 
 ! COEFFICIENTS D'INTERPOLATION
-      AB%dble2int = 2.0d0*DBLE(N2)/(AB%alpha(N2)-AB%alpha(-N2))
+      AB%H2ind = 2.0d0*DBLE(N2)/(AB%alpha(N2)-AB%alpha(-N2))
 
 ! MISE A JOUR DU STATUT DE L'INITIALISATION
       AB%init = .true.
@@ -540,7 +536,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: Hi, indHi, Mi
+      double precision                             :: Hi
       integer                                      :: var
       logical                                      :: quickM
       double precision, dimension(3)               :: M
@@ -567,20 +563,22 @@
       do i = 1, nbSphQuad
 
 ! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi    = proj( H, i )
-         Hi    = clamp( Hi, -VP%AB%Asat, VP%AB%Asat )
-         indHi = getIndex( VP%AB, Hi )
+         Hi = getIndex( VP%AB, proj(H,i) )
 
 ! COPIE TEMPORAIRE DE L'HISTORIQUE
          call tempScalarPreisach( VP%SP(i) )
 
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, SPtemp, Hi, indHi,
-     &      var, quickM )
+         call PreisachBoundary( VP%AB, SPtemp, Hi, var, quickM )
+
+! CALCUL DE LA SOMME PARTIELLE
+         if( .not. quickM )then
+            call calcPartialSum( VP%AB, SPtemp )
+         endif
 
 ! AJOUT DE LA CONTRIBUTION AU VECTEUR MAGNETISATION
          M = M + SphWeight(i)*SphCoord(i,1:3)*
-     &          calcM( VP%AB, SPtemp, Hi, indHi, quickM )
+     &          calcM( VP%AB, SPtemp, Hi, quickM )
 
       enddo
 
@@ -681,7 +679,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: Hi, indHi, Mi
+      double precision                             :: Hi
       integer                                      :: var
       logical                                      :: quickM
       double precision, dimension(3,3)             :: dMdH
@@ -711,16 +709,13 @@
       do i = 1, nbSphQuad
 
 ! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi    = proj( H, i )
-         Hi    = clamp( Hi, -VP%AB%Asat, VP%AB%Asat )
-         indHi = getIndex( VP%AB, Hi )
+         Hi = getIndex( VP%AB, proj(H,i) )
 
 ! COPIE TEMPORAIRE DE L'HISTORIQUE
          call tempScalarPreisach( VP%SP(i) )
 
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, SPtemp, Hi, indHi,
-     &      var, quickM )
+         call PreisachBoundary( VP%AB, SPtemp, Hi, var, quickM )
 
 ! AJOUT DE LA CONTRIBUTION AU GRADIENT
          dMdH = dMdH + SphWeight(i)*SphTensor(i,1:3,1:3)*
@@ -825,7 +820,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: Hi, indHi, Mi
+      double precision                             :: Hi
       integer                                      :: var
       logical                                      :: quickM
 
@@ -848,13 +843,10 @@
       do i = 1, nbSphQuad
 
 ! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi = proj( H, i )
-         Hi = clamp( Hi, -VP%AB%Asat, VP%AB%Asat )
-         indHi  = getIndex( VP%AB, Hi )
+         Hi = getIndex( VP%AB, proj(H,i) )
 
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, VP%SP(i), Hi, indHi,
-     &      var, quickM )
+         call PreisachBoundary( VP%AB, VP%SP(i), Hi, var, quickM )
 
 ! CALCUL DE LA SOMME PARTIELLE ET GESTION DE LA MEMOIRE
          if( .not. quickM )then
@@ -899,23 +891,16 @@
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
       do i = 1, nbSphQuad
 
-   ! ECRITURE DES DOUBLES PRECISIONS
-         write(IOS_HIST,'(E23.16)') VP%SP(i)%lastH
-         write(IOS_HIST,'(E23.16)') VP%SP(i)%lastMax
-         write(IOS_HIST,'(E23.16)') VP%SP(i)%lastMin
+         write(IOS_HIST,'(E23.16)') VP%SP(i)%prevH
          write(IOS_HIST,'(E23.16)') VP%SP(i)%partialSum
 
-   ! ECRITURE DES ENTIERS
          write(IOS_HIST,'(i0)')     size(VP%SP(i)%prevMax)
          write(IOS_HIST,'(i0)')     VP%SP(i)%n
 
-         if( VP%SP(i)%n > 1 )then
-            write(int_format,'(a1,i0,a3)') '(',VP%SP(i)%n-1,'i5)'
-            write(IOS_HIST,trim(int_format)) 
-     &         ( VP%SP(i)%prevMax(j), j=1,VP%SP(i)%n-1 )
-            write(IOS_HIST,trim(int_format))
-     &      ( VP%SP(i)%prevMin(j), j=1,VP%SP(i)%n-1 )
-         endif
+         do j = 1, VP%SP(i)%n
+            write(IOS_HIST,'(E23.16)') VP%SP(i)%prevMax(j)
+            write(IOS_HIST,'(E23.16)') VP%SP(i)%prevMin(j)
+         enddo
 
       enddo
       
@@ -956,13 +941,9 @@
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
       do i = 1, nbSphQuad
          
-   ! LECTURE DES DOUBLE PRECISION
-         read(IOS_HIST,*) VP%SP(i)%lastH
-         read(IOS_HIST,*) VP%SP(i)%lastMax
-         read(IOS_HIST,*) VP%SP(i)%lastMin
+         read(IOS_HIST,*) VP%SP(i)%prevH
          read(IOS_HIST,*) VP%SP(i)%partialSum
 
-   ! LECTURE DES ENTIERS
          read(IOS_HIST,*) sizePrev
          read(IOS_HIST,*) VP%SP(i)%n
 
@@ -977,13 +958,10 @@
             return
          endif
 
-         if( VP%SP(i)%n > 1 )then
-            write(int_format,'(a1,i0,a3)') '(',VP%SP(i)%n-1,'i5)'
-            read(IOS_HIST,trim(int_format))
-     &         VP%SP(i)%prevMax(1:(VP%SP(i)%n-1)) 
-            read(IOS_HIST,trim(int_format))
-     &         VP%SP(i)%prevMin(1:(VP%SP(i)%n-1))
-         endif
+         do j = 1, VP%SP(i)%n
+            read(IOS_HIST,*) VP%SP(i)%prevMax(j)
+            read(IOS_HIST,*) VP%SP(i)%prevMin(j)
+         enddo
    
       enddo
       
@@ -1013,139 +991,99 @@
       double precision, intent(in)                 :: initMsat
       integer, intent(out)                         :: err
 
-! VARIABLES
-      integer                                      :: j
-    
-! PARAMETRES DU CAS DEMAGNETISE
-      integer, parameter                           :: pas      = 8
-      integer, parameter                           :: offset   = 2
-      integer, parameter                           :: lastMax0 = 2
-
 ! ALLOCATION DE LA MEMOIRE
-      allocate(SP%prevMax(40), stat=err)
-      if(err==0) allocate(SP%prevMin(40), stat=err)
+      allocate(SP%prevMax(defaultSize), stat=err)
+      if(err==0) allocate(SP%prevMin(defaultSize), stat=err)
       if(err /=0)then
          err = MEMORY_ERR()
          call WriteErrMessage(err, 'InitializeScalarPreisach')
          return
       endif
-      
-! E(alpha_0,beta_0)
-      SP%prevMax(1) =  N2
-      SP%prevMin(1) = -N2
+
+! INITIALISATION
+      SP%prevH      =  0.0d0
+      SP%partialSum =  0.0d0
+      SP%prevMax    =  0.0d0
+      SP%prevMin    =  0.0d0
 
 ! CAS SATURE POSITIF
       if( initMsat > 0.0d0 )then
          SP%n = 2
-         SP%lastMax = AB%Asat
-         SP%lastMin = 0.0d0
+         SP%prevMax(1) =  DBLE(N2)
+         SP%prevMin(1) = -DBLE(N2)
+         SP%prevMax(2) =  DBLE(N2)
+         SP%prevMin(2) =  0.0d0
 
 ! CAS SATURE NEGATIF
-      else if (  initMsat < 0.0d0 ) then
+      else if(  initMsat < 0.0d0 )then
          SP%n = 2
-         SP%lastMax = 0.0d0
-         SP%lastMin = -AB%Asat
+         SP%prevMax(1) =  DBLE(N2)
+         SP%prevMin(1) = -DBLE(N2)
+         SP%prevMax(2) =  0.0d0
+         SP%prevMin(2) = -DBLE(N2)
 
 ! CAS DEMAGNETISE
       else
-         SP%n = 33
+         SP%n = 1
 
-      ! INITIALISATION DE LA FRONTIERE DE PREISACH
-         do j = 1 , 15
-            SP%prevMax(2*j)   =  N2+1 - j*pas + offset
-            SP%prevMax(2*j+1) =  SP%prevMax(2*j)
-            SP%prevMin(2*j)   =  SP%prevMin(2*j-1)
-            SP%prevMin(2*j+1) = -(N2+1) + j*pas + offset
-         enddo
-
-         SP%prevMax(32) = lastMax0
-         SP%prevMin(32) = SP%prevMin(31)
-         SP%lastMax = AB%alpha( lastMax0 )
-         SP%lastMin = 0.0d0
-
-      ! INITIALISATION DE LA SOMME PARTIELLE
-         call calcPartialSum( AB, SP )
-    
       endif
 
       err = OK()
-      
+
       return
       end subroutine InitializeScalarPreisach
 !======================================================================!
 ! ALGORITHME PRINCIPAL DU MODELE DE PREISACH                           !
 !======================================================================!
-      subroutine PreisachBoundary( AB, SP, H, indH, var, quickM )
+      subroutine PreisachBoundary( AB, SP, H, var, quickM )
       implicit none
 ! ARGUMENTS
       type(AlphaBeta), intent(inout)               :: AB
       type(ScalarPreisach),intent(inout)           :: SP
       double precision, intent(in)                 :: H
-      double precision, intent(in)                 :: indH
       integer, intent(out)                         :: var
       logical, intent(out)                         :: quickM
 
 ! VARIABLES
-      integer                                      :: j, lastn
+      integer                                      :: j, prevn
 
 ! COPIE DU NOMBRE DE POINTS DANS L'HISTORIQUE
       quickM = .false.
-      lastn  = SP%n
-
+      prevn  = SP%n
  
 ! CALCUL DES EXTREMA  
    ! CHAMP CROISSANT
-      if( H > SP%lastH )then
+      if( H > SP%prevH )then
          var = 1
          do j = SP%n, 0, -1
    !   SATURATION
             if( j == 0 )then
-                SP%n = 1
-                SP%lastMax = AB%Asat
-                SP%lastMin =-AB%Asat
-      ! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
-            else if( j == SP%n )then
-               if( H < SP%lastMax )then
-                  SP%n = j+1
-                  SP%prevMax(j) = NINT(getIndex( AB, SP%lastMax ))
-                  SP%prevMin(j) = FLOOR(getIndex( AB, SP%lastMin ))
-                  SP%lastMax    = H
-                  SP%lastMin    = AB%alpha( SP%prevMin(j) )
-                  exit
-               endif
-      ! WIPE-OUT
-            else if( indH < DBLE(SP%prevMax(j)) )then
+               SP%n = 1
+               SP%prevMax(1) =  ABS(H)
+               SP%prevMin(1) = -ABS(H)
+      ! WIPE-OUT OU CREATION D'UN NOUVEL EXTREMUM
+            else if( H < SP%prevMax(j) )then
                SP%n = j+1
-               SP%lastMax = H
-               SP%lastMin = AB%alpha( SP%prevMin(j) )
+               SP%prevMax(SP%n) = H
+               SP%prevMin(SP%n) = SP%prevMin(j)
                exit
             endif
          enddo
 
    ! CHAMP DECROISSANT
-      else if( H < SP%lastH  )then
+      else if( H < SP%prevH  )then
          var = -1
          do j =  SP%n, 0, -1
       ! SATURATION
             if( j == 0 )then
-                SP%n = 1
-                SP%lastMax = AB%Asat
-                SP%lastMin =-AB%Asat
-      ! CHANGEMENT DE DERIVEE, CREATION D'UN NOUVEL EXTREMUM
-            else if( j == SP%n )then
-               if( H > SP%lastMin )then
-                  SP%n = j+1
-                  SP%prevMax(j) = CEILING(getIndex( AB, SP%lastMax ))
-                  SP%prevMin(j) = NINT(getIndex( AB, SP%lastMin ))
-                  SP%lastMax = AB%alpha( SP%prevMax(j) )
-                  SP%lastMin = H
-                  exit
-               endif
-      ! WIPE-OUT
-            else if( indH > DBLE(SP%prevMin(j)) )then
+               SP%n = 1
+               SP%prevMax(1) =  ABS(H)
+               SP%prevMin(1) = -ABS(H)
+      ! WIPE-OUT OU CREATION D'UN NOUVEL EXTREMUM
+            else if( H > SP%prevMin(j) )then
                SP%n = j+1
-               SP%lastMax = AB%alpha( SP%prevMax(j) )
-               SP%lastMin = H
+               SP%prevMax(SP%n) = SP%prevMax(j)
+               SP%prevMin(SP%n) = H
                exit
             endif
          enddo
@@ -1157,56 +1095,40 @@
       endif
 
 ! MISE A JOUR DE LA VALEUR PRECEDENTE DE CHAMP
-      SP%lastH = H
+      SP%prevH = H
 
 ! DETECTION D'UN CHANGEMENT DE SP%n
-      if( lastn == SP%n ) quickM = .true.
+      if( prevn == SP%n ) quickM = .true.
 
       return
       end subroutine PreisachBoundary
 !======================================================================!
 ! CALCUL DE LA CONTRIBUTION A LA MAGNETISATION                         !
 !======================================================================!
-      function calcM( AB, SP, H, indH, quickM )
+      function calcM( AB, SP, H, quickM )
       implicit none
       double precision                             :: calcM
 ! ARGUMENTS
       type(AlphaBeta)                              :: AB
       type(ScalarPreisach)                         :: SP 
-      double precision                             :: H, indH
+      double precision                             :: H
       logical                                      :: quickM
       
 ! VARIABLES
       integer                                      :: j
       
-! INITIALISATION
-      calcM = -AB%E0
+! TERMES ESSENTIELS
+      calcM = - Everett( SP%prevMax(1), SP%prevMin(1), AB%E )
+     &   + 2.0d0*Everett( H, SP%prevMin(SP%n), AB%E )
 
-! CAS SATURE      
-      if( SP%n == 1 )then
-        calcM = calcM + 2.0d0*AB%E( NINT(indH), -N2 )
-
-! AUTRES CAS
-      else
-
-! CALCUL DE LA SOMME PARTIELLE SI NECESSAIRE
-         if( .not. quickM )then
-            call calcPartialSum( AB, SP )
-         endif
-
-! AJOUT DE LA SOMME PARTIELLE
+! AJOUT DES AUTRES TERMES
+      if( SP%n > 1 )then
          calcM = calcM + SP%partialSum
-
-! AJOUT DES DERNIERS TERMES INTERPOLLES
-         if( AB%alpha( SP%prevMin(SP%n-1) ) /= SP%lastMin )then
+         if( SP%prevMin(SP%n-1) /= SP%prevMin(SP%n) )then
             calcM = calcM + 2.0d0*( 
-     &         interpE( AB, SP%lastMax,
-     &            AB%alpha( SP%prevMin(SP%n-1) ), AB%E ) -
-     &         interpE( AB, SP%lastMax, SP%lastMin, AB%E )  )
+     &         Everett( SP%prevMax(SP%n), SP%prevMin(SP%n-1), AB%E ) -
+     &         Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%E )  )
          endif
-
-         calcM = calcM + 2.0d0*
-     &      interpE( AB, H, SP%lastMin, AB%E )
 
       endif
 
@@ -1231,8 +1153,8 @@
       do j = 2, SP%n-1
          if( SP%prevMin(j-1) /= SP%prevMin(j) )then
             SP%partialSum = SP%partialSum + 2.0d0*(
-     &         AB%E( SP%prevMax(j), SP%prevMin(j-1) ) - 
-     &         AB%E( SP%prevMax(j), SP%prevMin(j) )  )
+     &         Everett( SP%prevMax(j), SP%prevMin(j-1), AB%E ) - 
+     &         Everett( SP%prevMax(j), SP%prevMin(j), AB%E )  )
          endif
       enddo
 
@@ -1253,18 +1175,18 @@
 ! CHAMP CROISSANT
       if( var > 0 )then
          calcDMDH = 2.0d0*
-     &      interpE( AB, SP%lastMax, SP%lastMin, AB%dEda )
+     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEda )
 
 ! CHAMP DECROISSANT
       elseif( var < 0 )then
          calcDMDH = 2.0d0*
-     &      interpE( AB, SP%lastMax, SP%lastMin, AB%dEdb )
+     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEdb )
 
 ! CHAMP STAGNAGNT
       else
          calcDMDH = 
-     &      interpE( AB, SP%lastMax, SP%lastMin, AB%dEda ) +
-     &      interpE( AB, SP%lastMax, SP%lastMin, AB%dEdb )
+     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEda ) +
+     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEdb )
       endif
       
       return
@@ -1281,11 +1203,9 @@
       integer                                      :: j
 
 ! COPIE TEMPORAIRE DE L'HISTORIQUE
-      SPtemp%n          = SP%n
-      SPtemp%lastH      = SP%lastH
-      SPtemp%lastMax    = SP%lastMax
-      SPtemp%lastMin    = SP%lastMin
-      do j = 1, SP%n-1   
+      SPtemp%n     = SP%n
+      SPtemp%prevH = SP%prevH
+      do j = 1, SP%n 
          SPtemp%prevMax(j) = SP%prevMax(j)
          SPtemp%prevMin(j) = SP%prevMin(j)
       enddo
@@ -1305,7 +1225,7 @@
 
 ! VARIABLES
       integer                                      :: jMax, prevSize
-      integer(kind=1), dimension(:), allocatable   :: tempMax, tempMin
+      double precision, dimension(:), allocatable  :: tempMax, tempMin
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
@@ -1315,7 +1235,7 @@
       from = 'dynamicScalarPreisachHist' 
 
 ! DIMENSIONS
-      jMax = SP%n-1
+      jMax = SP%n
       prevSize = SIZE(SP%prevMax)
 
 ! CAS POUR LA TAILLE MINIMALE  
@@ -1394,11 +1314,10 @@
 !======================================================================!
 ! INTERPOLATION 2D DANS LE PLAN ALPHA-BETA                             !
 !======================================================================!
-      function interpE( AB, Ha, Hb, E )
+      function Everett( Ha, Hb, E )
       implicit none
-      double precision                             :: interpE
+      double precision                             :: Everett
 ! ARGUMENTS
-      type(AlphaBeta)                              :: AB
       double precision                             :: Ha
       double precision                             :: Hb
       double precision, dimension(-N2:N2,-N2:N2)   :: E
@@ -1408,10 +1327,9 @@
       double precision, dimension(3,3), save       :: LagrTrian
       logical, save                                :: init = .false.
       
-      double precision                             :: iHa, iHb
-      integer(kind=1), dimension(4)                :: indHa, indHb
+      integer, dimension(4)                        :: iHa, iHb
       double precision                             :: xi, eta, xieta
-      integer                                      :: i
+      integer                                      :: k
 
 ! INITIALISATION DES MATRICES
       if( .not. init )then
@@ -1428,73 +1346,56 @@
       endif
 
 ! CALCUL DE LA VALEUR INTERPOLLEE
-      interpE = 0.0d0
+      Everett = 0.0d0
 
-! CALCUL DES INDEX ASSOCIES
-      iHa = getIndex(AB,Ha)
-      iHb = getIndex(AB,Hb)
+! INDEX DES SOMMETS
+      iHa(1) = CEILING( Ha )
+      iHa(2) = iHa(1)
+      iHa(3) = FLOOR( Ha )
+      iHa(4) = iHa(3)
 
-! CORRECTION D'ARRONDIS
-      if( Hb > Ha )then         
-         indHa(1) = CEILING( iHa )
-         indHa(2) = indHa(1)
-         indHa(3) = FLOOR( iHa )
-         indHa(4) = indHa(3)
+      iHb(1) = CEILING( Hb )
+      iHb(2) = FLOOR( Hb )
+      iHb(3) = iHb(2)
+      iHb(4) = iHb(1)
 
-         indHb(1) = CEILING( iHa )
-         indHb(2) = FLOOR( iHa )
-         indHb(3) = indHb(2)
-         indHb(4) = indHb(1)
-
-! CAS NORMAL
-      else
-         indHa(1) = CEILING( iHa )
-         indHa(2) = indHa(1)
-         indHa(3) = FLOOR( iHa )
-         indHa(4) = indHa(3)
-
-         indHb(1) = CEILING( iHb )
-         indHb(2) = FLOOR( iHb )
-         indHb(3) = indHb(2)
-         indHb(4) = indHb(1)
-      endif
-
-      xi  = 1.0d0 - 2.0d0*(indHb(1)-iHb)
-      eta = 1.0d0 - 2.0d0*(indHa(1)-iHa)
+! VARIABLES D'INTERPOLATION
+      xi  = 1.0d0 - 2.0d0*(iHb(1)-Hb)
+      eta = 1.0d0 - 2.0d0*(iHa(1)-Ha)
 
 ! CAS DEGENEREES
       if( xi == 1.0d0 .and. eta == 1.0d0 )then
-         interpE = E(indHa(1),indHb(1))
+         Everett = E(iHa(1),iHb(1))
          return
       elseif( xi == 1.0d0 )then
-         interpE = 0.5d0*( E(indHa(1),indHb(1))*(1.0d0+eta) +
-     &                     E(indHa(4),indHb(4))*(1.0d0-eta) )
+         Everett = 0.5d0*( E(iHa(1),iHb(1))*(1.0d0+eta) +
+     &                     E(iHa(4),iHb(4))*(1.0d0-eta) )
          return
       elseif( eta == 1.0d0 )then
-         interpE = 0.5d0*( E(indHa(1),indHb(1))*(1.0d0+xi) +
-     &                     E(indHa(2),indHb(2))*(1.0d0-xi) )
+         Everett = 0.5d0*( E(iHa(1),iHb(1))*(1.0d0+xi) +
+     &                     E(iHa(2),iHb(2))*(1.0d0-xi) )
          return
       endif
 
 ! TRIANGLE
-      if( indHa(1) == indHb(1) )then
-        do i = 1,3
-          interpE = interpE + E(indHa(i),indHb(i)) * ( LagrTrian(i,1)
-     &              + LagrTrian(i,2)*xi + LagrTrian(i,3)*eta )
+      if( iHa(1) == iHb(1) )then
+        do k = 1,3
+          Everett = Everett + E(iHa(k),iHb(k)) * ( LagrTrian(k,1)
+     &              + LagrTrian(k,2)*xi + LagrTrian(k,3)*eta )
         enddo
 
 ! CARRE
       else
         xieta = xi*eta
-        do i = 1,4
-          interpE = interpE + E(indHa(i),indHb(i)) * (  LagrCarre(i,1)
-     &              + LagrCarre(i,2)*xi + LagrCarre(i,3)*eta 
-     &              + LagrCarre(i,4)*xieta )
+        do k = 1,4
+          Everett = Everett + E(iHa(k),iHb(k)) * (  LagrCarre(k,1)
+     &              + LagrCarre(k,2)*xi + LagrCarre(k,3)*eta 
+     &              + LagrCarre(k,4)*xieta )
         enddo
       endif
 
       return
-      end function interpE
+      end function Everett
 !======================================================================!
 ! PROJECTION SUR L'ORIENTATION i                                       !
 !======================================================================!
@@ -1524,30 +1425,11 @@
       else if( H <= -AB%Asat )then
         getIndex = DBLE(-N2)
       else
-        getIndex = AB%dble2int*H
+        getIndex = AB%H2ind*H
       endif
 
       return
       end function getIndex
-!======================================================================!
-! CLAMP x ENTRE x0 ET x1                                               !
-!======================================================================!
-      function clamp( x, x0, x1 )
-      implicit none
-      double precision                             :: clamp
-! ARGUMENTS
-      double precision                             :: x, x0, x1
-      
-      if( x < x0 )then
-         clamp = x0
-      elseif( x > x1 )then
-         clamp = x1
-      else
-         clamp = x
-      endif
-
-      return
-      end function clamp
 !======================================================================!
 !                                                                      !
 !======================================================================!

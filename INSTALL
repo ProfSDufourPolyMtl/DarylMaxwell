@@ -16,7 +16,8 @@ défauts sont alors bien réglés automatiquement.
 
 Pour ce qui est de l'environnement MacOS, XCode doit être installé, ainsi que
 les "Command Line Tools", respectivement disponibles sur le "Mac App Store" et
-sur developer.apple.com.  Il faut noter que le compilateur gcc sous MacOS est
+sur developer.apple.com. (xcode-select --install)
+Il faut noter que le compilateur gcc sous MacOS est
 modifié par Apple et est la cause de problèmes.  Nous suggérons de télécharger
 les compilateurs gcc et gfortran offerts sur le site hpc.sourceforge.net. Ces
 compilateurs seront installés sous /usr/local/
