@@ -31,6 +31,7 @@
       integer, parameter, private                  :: defaultSize = 8
 ! LA RESOLUTION DE LA FONCTION D'EVERETT EST 2*N2+1
       integer, parameter, private                  :: N2 = 256
+      double precision, private                    :: DBLN2 = 256.0d0
 ! NOMBRE MAXIMAL DE POINTS DANS L'HISTORIQUE
       integer, parameter, private                  :: maxPrevSize = 512
 ! MU0
@@ -39,7 +40,7 @@
 !======================================================================!
 ! DONNEES POUR LA QUADRADURE D'INTEGRATION A LA SURFACE D'UNE SPHERE   !
 !======================================================================!
-      include 'MX3DLebedev.include'
+      include 'MX3DLebedev.h'
       
 !======================================================================!
 ! STRUCTURE DE DONNE CONTENANT L'INFORMATION D'UN MATERIAU             !
@@ -246,7 +247,7 @@
       AB%BH2(3) = r2
 
 ! VECTEUR ALPHA
-      AB%dh = AB%Hsat/DBLE(N2)
+      AB%dh = AB%Hsat/DBLN2
       do i = -N2, N2
          AB%h(i) = DBLE(i)*AB%dh
       enddo
@@ -808,22 +809,24 @@
       double precision, dimension(3)               :: H
 
 ! VARIABLES
-      integer                                      :: i  
+      integer                                      :: i 
+      double precision, dimension(3)               :: HN 
+
+! NORMALISATION
+      HN(1:3) = H(1:3)/AB%dh
 
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
       do i = 1, nbSphQuad
 
    ! PROJECTION SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-         projNorm(i) = SphCoord(i,1)*H(1) + SphCoord(i,2)*H(2) 
-     &               + SphCoord(i,3)*H(3)
+         projNorm(i) = SphCoord(i,1)*HN(1) + SphCoord(i,2)*HN(2) 
+     &               + SphCoord(i,3)*HN(3)
 
-   ! CLAMP ET NORMALISATION ENTRE -N2 ET N2
-         if( projNorm(i) > AB%Hsat )then
-            projNorm(i) = dble(N2)
-         elseif( projNorm(i) < -AB%Hsat )then
-            projNorm(i) = -dble(N2)
-         else
-            projNorm(i) = projNorm(i)/AB%dh
+   ! CLAMP ENTRE -N2 ET N2
+         if( projNorm(i) > DBLN2 )then
+            projNorm(i) = DBLN2
+         elseif( projNorm(i) < -DBLN2 )then
+            projNorm(i) = -DBLN2
          endif
 
       enddo
