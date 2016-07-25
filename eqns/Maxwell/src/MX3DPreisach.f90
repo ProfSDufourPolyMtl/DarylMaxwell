@@ -29,107 +29,41 @@
 
 ! defaultSize DOIT ETRE UNE PUISSANCE DE 2
       integer, parameter, private                  :: defaultSize = 8
-! N2 = (N-1)/2  CORRESPOND A L'INDICE A SATURATION
-      integer, parameter, private                  :: N2 = 250
-! NOMBRE MAXIMAL DE POINTS DAS L'HISTORIQUE
-      integer, parameter, private                  :: maxPrevSize = 250
+! LA RESOLUTION DE LA FONCTION D'EVERETT EST 2*N2+1
+      integer, parameter, private                  :: N2 = 256
+! NOMBRE MAXIMAL DE POINTS DANS L'HISTORIQUE
+      integer, parameter, private                  :: maxPrevSize = 512
 ! MU0
       double precision, private                    :: mu0 = 0.0d0
 
 !======================================================================!
 ! DONNEES POUR LA QUADRADURE D'INTEGRATION A LA SURFACE D'UNE SPHERE   !
 !======================================================================!
-      integer, parameter, private                  :: nbSphQuad = 7
-      double precision, dimension(nbSphQuad,3), parameter, private    
-     &                                             :: SphCoord =
-     &  RESHAPE( (/
-     & -7.886751345948129d-01, -2.205762070287807d-01,
-     &  5.738794899320330d-01,  6.593215467512507d-01,
-     & -2.513620557717083d-01,  3.337409238077904d-03,
-     & -9.140210117610369d-01,
-
-     & -4.082482904638630d-01,  8.858213534489501d-01,
-     & -2.205762070287806d-01,  6.197817247582926d-01,
-     &  1.483772039672610d-01, -8.744811897680789d-01,
-     &  4.030766689770472d-01,
-
-     &  4.597008433809830d-01,  4.082482904638630d-01,
-     &  7.886751345948129d-01,  4.256356559842868d-01,
-     &  9.564524673297038d-01,  4.850479465386722d-01,
-     &  4.576886480674483d-02
-     &  /) , (/ nbSphQuad, 3 /) )
-
-      double precision, dimension(nbSphQuad,3,3), parameter, private
-     &                                             :: SphTensor =
-     &  RESHAPE( (/
-     &  6.220084679281462d-01,  4.865386310720351d-02,
-     &  3.293376689646503d-01,  4.347049020104616d-01,
-     &  6.318288308177938d-02,  1.113830042240774d-05,
-     &  8.354344099406695d-01,
-
-     &  3.219752754296894d-01, -1.953911142488703d-01,
-     & -1.265841611808191d-01,  4.086354454157954d-01,
-     & -3.729639901886880d-02, -2.918501601257343d-03,
-     & -3.684205447956692d-01,
-
-     & -3.625546245268458d-01, -9.004985943650283d-02,
-     &  4.526044839633487d-01,  2.806307590560432d-01,
-     & -2.404158584359170d-01,  1.618803497688882d-03,
-     & -4.183370411781502d-02,
-
-     &  3.219752754296894d-01, -1.953911142488703d-01,
-     & -1.265841611808191d-01,  4.086354454157954d-01,
-     & -3.729639901886880d-02, -2.918501601257343d-03,
-     & -3.684205447956692d-01,
-
-     &  1.666666666666667d-01,  7.846794702261297d-01,
-     &  4.865386310720350d-02,  3.841293863443640d-01,
-     &  2.201579465714218d-02,  7.647173512581947d-01,
-     &  1.624708010736321d-01,
-
-     & -1.876720834350824d-01,  3.616350532019192d-01,
-     & -1.739629697668369d-01,  2.638012009845686d-01,
-     &  1.419157428299695d-01, -4.241653053837016d-01,
-     &  1.844836156916351d-02,
-
-     & -3.625546245268458d-01, -9.004985943650283d-02,
-     &  4.526044839633487d-01,  2.806307590560432d-01,
-     & -2.404158584359170d-01,  1.618803497688882d-03,
-     & -4.183370411781502d-02,
-
-     & -1.876720834350824d-01,  3.616350532019192d-01,
-     & -1.739629697668369d-01,  2.638012009845686d-01,
-     &  1.419157428299695d-01, -4.241653053837016d-01,
-     &  1.844836156916351d-02,
-
-     &  2.113248654051871d-01,  1.666666666666667d-01,
-     &  6.220084679281462d-01,  1.811657116451741d-01,
-     &  9.148013222610781d-01,  2.352715104413826d-01,
-     &  2.094788985698085d-03
-     &  /) , (/ nbSphQuad, 3, 3 /) )
-
-      double precision, dimension(nbSphQuad), parameter, private
-     &                                             :: SphWeight =
-     &  (/
-     &  2.666666666666667d-01,  2.666666666666667d-01,
-     &  2.666666666666667d-01,  3.000000000000000d-01,
-     &  3.000000000000000d-01,  3.000000000000000d-01,
-     &  3.000000000000000d-01
-     &  /)
+      include 'MX3DLebedev.include'
       
 !======================================================================!
 ! STRUCTURE DE DONNE CONTENANT L'INFORMATION D'UN MATERIAU             !
 !======================================================================!
       type, private :: AlphaBeta
+   ! MAGNETISATION INITIALE
       double precision,dimension(3)                :: initMsat = 0.0d0
-      double precision,dimension(-N2:N2)           :: alpha    = 0.0d0
-      double precision                             :: da       = 0.0d0
-      double precision                             :: Asat     = 0.0d0
+   ! CHAMP MAG A SATURATION
+      double precision                             :: Hsat     = 0.0d0
+   ! PARAMETRES DE LA COURBE B-H
+      double precision,dimension(3)                :: BH1      = 0.0d0
+      double precision,dimension(3)                :: BH2      = 0.0d0
+   ! DISCRETISATION DU CHAMP MAG
+      double precision,dimension(-N2:N2)           :: h        = 0.0d0
+   ! PAS DE DISCRETISATION
+      double precision                             :: dh       = 0.0d0
+   ! FONCTION D'EVERETT
       double precision,dimension(-N2:N2,-N2:N2)    :: E        = 0.0d0
+   ! DERIVEE DE LA FONCTION D'EVERETT P/R A ALPHA
       double precision,dimension(-N2:N2,-N2:N2)    :: dEda     = 0.0d0
+   ! - LA DERIVEE DE LA FONCTION D'EVERETT P/R A BETA
       double precision,dimension(-N2:N2,-N2:N2)    :: dEdb     = 0.0d0
-      double precision                             :: H2ind    = 0.0d0
-      logical                                      :: init = .false.
+   ! ETAT DE L'INITIALISATION DE LA STRUCTURE DE DONNEE
+      logical                                      :: init     = .false.
       end type AlphaBeta
 !======================================================================!
 ! POINTEUR VERS UN TYPE ALPHA-BETA                                     !
@@ -146,10 +80,15 @@
 ! STRUCTURE DE DONNEE CONTENANT L'HISTORIQUE DE PREISACH SCALAIRE      !
 !======================================================================!
       type, private :: ScalarPreisach
+   ! NOMBRE DE POINTS DANS L'HISTORIQUE (SANS COMPTER (h,h))
       integer                                      :: n         = 0
+   ! VALEUR PRECEDENTE DU CHAMP MAG NORMALISE ENTRE -N2 ET N2
       double precision                             :: prevH     = 0.0d0
+   ! VALEUR DE LA SOMME PARTIELLE DU CALCUL DE LA MAGNETISATION
       double precision                          :: partialSum   = 0.0d0
+   ! VALEURS PRECEDENTES DES MAX DE CHAMP MAG NORMALISE
       double precision,dimension(:),allocatable    :: prevMax
+   ! VALEURS PRECEDENTES DES MIN DE CHAMP MAG NORMALISE
       double precision,dimension(:),allocatable    :: prevMin
       end type ScalarPreisach
 !======================================================================!
@@ -179,10 +118,14 @@
       private                             :: calcDMDH
       private                             :: tempScalarPreisach
       private                             :: dynamicScalarPreisachHist
+      private                             :: Mrev
+      private                             :: dMrevdH
+      private                             :: projNorm
 
       private                             :: Everett
-      private                             :: proj
-      private                             :: getIndex
+      private                             :: TanhEverettBuilder
+      private                             :: ConvertEverettTo3D
+      private                             :: GradientEverett
 
       contains
 !----------------------------------------------------------------------!
@@ -205,11 +148,10 @@
 ! VARIABLES
       type(AlphaBeta), target                      :: AB
       integer                                      :: EID
-      double precision                             :: Msat, coer
-      double precision, dimension(-N2:N2)          :: x
-      double precision                             :: dx
-      double precision                             :: p
       integer                                      :: i, j
+      double precision                             :: Ms1, c1, r1
+      double precision                             :: Ms2, c2, r2
+      double precision                             :: Mr
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -255,101 +197,68 @@
 ! COPIE DES PARAMETRES DU MATERIAU
    ! PERMEABILITE DU VIDE (VALEUR PRIVEE DU MODULE DE PREISACH) 
       mu0         = PQParam(1)
-   ! CHOIX DE LA FONCTION D'EVERETT NORMALISEE
-      EID         = NINT( PQParam(2) )
+
    ! DIRECTION INITIALE DE MAGNETISATION
-      AB%initMsat = PQParam(3:5)
-   ! ALPHA A SATURATION
-      AB%Asat     = 0.5d0*PQParam(6)
-   ! FONCTION D'EVERETT A SATURATION
-      Msat        = PQParam(7)/mu0
-   ! PARAMETRE DE COERCITIVITE POUR LA FONCTION D'EVERETT ANALYTIQUE
-      coer        = PQParam(8)
+      AB%initMsat = PQParam(8:10)
 
-! VECTEUR NORMALISE
-      dx = 1.0d0/DBLE(N2)
-      do i = -N2, N2
-         x(i) = DBLE(i)*dx
-      enddo
+   ! PARAMETRES DE LA COURBE B-H
+      Ms1 = PQParam(2)
+      c1  = PQParam(3)
+      r1  = PQParam(4)
+      Ms2 = PQParam(5)
+      c2  = PQParam(6)
+      r2  = PQParam(7)
 
-! CHOIX DES DONNEES
-      select case( EID )
-      case(1)
+! TRAITEMENT DES PARAMETRES DE LA COURBE B-H
 
-   ! FACTEUR DE FORME
-         if( coer > 1.0d0 )then
-            p = 2.5d0
-         elseif( coer < 0.0d0 )then
-            p = 0.5d0
-         else
-            p = 2.0d0*coer**2.0d0 + 0.5d0
-         endif
-
-         do i = -N2, N2
-            do j = -N2, N2
-               if( i >= j )then
-                  AB%E(i,j) = 6.25d-2*( x(i)**3.0d0 - 3.0d0*x(i) -
-     &               x(j)**3.0d0 + 3.0d0*x(j) )**2.0d0
-                  AB%E(i,j) = AB%E(i,j)**p
-               endif
-            enddo
-         enddo
-
-
-!      case(2)
-!         read ... 
-!         set AB%Param(6)
-!         set AB%Alpha = 0.5d0*AB%Param(6)
-!         set AB%F
-!         
-!         err = OK()
-
-      case default
+   ! VERIFICATION DES PARAMETRES
+      if( (Ms1<=0.0d0 .or. c1<=0.0d0 .or. Ms2<0.0d0 .or. c2<0.0d0) .or.
+     &    (r1==0.0d0 .and. (Ms2==0.0d0 .or. c2==0.0d0 .or. r2==0.0d0))
+     &   )then
          err = FAILURE()
-         message = 'Le numero dans PQParam(2) ne correspond a&
-     & aucun materiau'
+         message = 'Parametres du modele de Preisach invalides'
          call WriteErrMessage(err, 'InitAlphaBeta', message)
          return
+      endif
 
-      end select
+   ! LIMITE A SATURATION
+      if( Ms2==0.0d0 .or. c2==0.0d0 .or. r2==0.0d0 )then
+         AB%Hsat = (4.0d0+abs(r1))/c1
+      elseif( r1==0.0d0 )then
+         AB%Hsat = (4.0d0+abs(r2))/c2
+      else
+         AB%Hsat = max( (4.0d0+abs(r1))/c1, (4.0d0+abs(r2))/c2 )
+      endif
 
-! MISE A L'ECHELLE DE H (3D)
-      AB%alpha(-N2:N2) = AB%Asat*x(-N2:N2)
-      AB%da            = AB%alpha(1)-AB%alpha(0)
+   ! COURBE B-H SUPERIEURE (OU INFERIEURE -> SUPERIEURE)
+      Mr = Ms1*tanh(r1) + Ms2*tanh(r2)
+      if( Mr < 0.0d0 )then
+         r1 = -r1
+         r2 = -r2
+      endif
 
-! MISE A L'ECHELLE DE B (3D)
-      AB%E = AB%E*Msat
+   ! TRANSFERT DES PARAMETRES DANS AB
+      AB%BH1(1) = Ms1
+      AB%BH1(2) = c1
+      AB%BH1(3) = r1
+      AB%BH2(1) = Ms2
+      AB%BH2(2) = c2
+      AB%BH2(3) = r2
 
-! DERIVEE DE EVERETT
+! VECTEUR ALPHA
+      AB%dh = AB%Hsat/DBLE(N2)
       do i = -N2, N2
-         do j = -N2, N2
-            if( i==N2 .and. j==-N2 )then
-               AB%dEda(i,j) = 0.0d0
-               AB%dEdb(i,j) = 0.0d0
-            elseif( i==-N2 .and. j==-N2 )then
-              AB%dEda(i,j) = AB%E(i+1,j)/AB%da
-              AB%dEdb(i,j) = 0.0d0
-            elseif( i==N2 .and. j==N2 )then
-              AB%dEda(i,j) = 0.0d0
-              AB%dEdb(i,j) = AB%E(i,j-1)/AB%da
-            elseif( i == N2 )then
-               AB%dEda(i,j) = 0.0d0
-               AB%dEdb(i,j) = 0.5d0*( AB%E(i,j-1)-AB%E(i,j+1) )/AB%da
-            elseif( j == -N2 )then
-               AB%dEda(i,j) = 0.5d0*( AB%E(i+1,j)-AB%E(i-1,j) )/AB%da
-               AB%dEdb(i,j) = 0.0d0
-            elseif( i==j )then
-               AB%dEda(i,j) = 0.5d0*( AB%E(i+1,j)-AB%E(i,j-1) )/AB%da
-               AB%dEdb(i,j) = 0.5d0*( AB%E(i,j-1)-AB%E(i+1,j) )/AB%da
-            elseif( i>j )then
-               AB%dEda(i,j) = 0.5d0*( AB%E(i+1,j)-AB%E(i-1,j) )/AB%da
-               AB%dEdb(i,j) = 0.5d0*( AB%E(i,j-1)-AB%E(i,j+1) )/AB%da
-            endif
-         enddo
-      enddo 
+         AB%h(i) = DBLE(i)*AB%dh
+      enddo
 
-! COEFFICIENTS D'INTERPOLATION
-      AB%H2ind = 2.0d0*DBLE(N2)/(AB%alpha(N2)-AB%alpha(-N2))
+! FONCTION D'EVERETT HYPERBOLIQUE
+      call TanhEverettBuilder( AB )
+
+! CALCUL DE LA TRANSFORMEE POUR LE MODELE DE PREISACH
+      call ConvertEverettTo3D( AB )
+
+! CALCUL DU GRADIENT DE LA FONCTION D'EVERETT
+      call GradientEverett( AB )
 
 ! MISE A JOUR DU STATUT DE L'INITIALISATION
       AB%init = .true.
@@ -358,7 +267,7 @@
       ABDomains(material)%AB = AB
 
       err = OK()
-
+      
       return
       end subroutine InitializeAlphaBeta
 !======================================================================!
@@ -425,7 +334,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: initMsati     
+      double precision, dimension(nbSphQuad)       :: initMsati     
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -454,15 +363,15 @@
          return
       endif
 
+! PROJECTION ET NORMALISATION DE LA SATURATION INITIALE 
+         initMsati = projNorm( VP%AB, VP%AB%initMsat )
+
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
       do i = 1, nbSphQuad
 
-   ! PROJECTION DE LA DIRECTION DE SATURATION INITIALE 
-         initMsati = proj( VP%AB%initMsat, i )
-
    ! INITIALISATION DU Ieme MODELE DE PREISACH SCALAIRE
          call InitializeScalarPreisach( VP%AB, VP%SP(i),
-     &     initMsati, err )
+     &     initMsati(i), err )
          if(err/=0) return
 
       enddo
@@ -536,10 +445,9 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: Hi
+      double precision, dimension(nbSphQuad)       :: Hi
       integer                                      :: var
       logical                                      :: quickM
-      double precision, dimension(3)               :: M
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
@@ -556,118 +464,38 @@
         return
       endif
 
-! INITIALISATION DE LA MAGNETISATION ET DU GRADIENT
-      M(1:3) = 0.0d0
+! PARTIE REVERSIBLE DE L'INDUCTION
+      B  = mu0*H + Mrev( VP%AB, H )
+
+! PROJECTION ET NORMALISATION DU CHAMP
+      Hi = projNorm( VP%AB, H )
 
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
       do i = 1, nbSphQuad
-
-! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi = getIndex( VP%AB, proj(H,i) )
 
 ! COPIE TEMPORAIRE DE L'HISTORIQUE
          call tempScalarPreisach( VP%SP(i) )
 
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, SPtemp, Hi, var, quickM )
+         call PreisachBoundary( VP%AB, SPtemp, Hi(i), var, quickM )
 
 ! CALCUL DE LA SOMME PARTIELLE
          if( .not. quickM )then
             call calcPartialSum( VP%AB, SPtemp )
          endif
 
-! AJOUT DE LA CONTRIBUTION AU VECTEUR MAGNETISATION
-         M = M + SphWeight(i)*SphCoord(i,1:3)*
-     &          calcM( VP%AB, SPtemp, Hi, quickM )
+! AJOUT DE LA CONTRIBUTION AU VECTEUR INDUCTION
+         B = B + SphWeight(i)*SphCoord(i,1:3)*calcM( VP%AB, SPtemp )
 
       enddo
-
-! CALCUL DE LA DENSITE DE FLUX
-      B = mu0*(H+M)
 
       err = OK()
 
       return
       end subroutine PreisachB
-! !======================================================================!
-! ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE (VERSION DBDT)               !
-! !======================================================================!
-!       subroutine PreisachB( VP, H, B, err )
-!       implicit none
-! ! ARGUMENTS
-
-!       type(VectorPreisach), intent(inout)          :: VP
-!       double precision, dimension(3), intent(in)   :: H
-!       double precision, dimension(3), intent(out)  :: B               
-!       integer, intent(out)                         :: err
-
-! ! VARIABLES
-!       type(VectorPreisach)                         :: VPtmp
-!       integer                                      :: i
-!       double precision                             :: Hi, indHi, Mi
-!       integer                                      :: var
-!       logical                                      :: quickM
-!       double precision, dimension(3)               :: M
-!       double precision, dimension(3,3)             :: dMdH
-
-! ! GESTION DES ERREURS
-!       character(len=CST_BUFFLEN)                   :: from     = ''
-!       character(len=CST_BUFFLEN)                   :: message  = ''
-      
-! ! INITIALISATION
-!       from    = 'PreisachB'
-
-! ! VERIFICATION
-!       if( .not. isVectorPreisachInitialized(VP) )then
-!          message = 'Historique de Vector Preisach non initialise'
-!          err = FAILURE()
-!          call WriteErrMessage( err, from, message )
-!         return
-!       endif
-
-! ! INITIALISATION DE LA MAGNETISATION ET DU GRADIENT
-!       M    = 0.0d0
-!       dMdH = 0.0d0
-
-! ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-!       do i = 1, nbSphQuad
-
-! ! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-!          Hi    = proj( H, i )
-!          Hi    = clamp( Hi, -VP%AB%Asat, VP%AB%Asat )
-!          indHi = getIndex( VP%AB, Hi )
-
-! ! COPIE TEMPORAIRE DE L'HISTORIQUE
-!          call tempScalarPreisach( VP%SP(i) )
-
-! ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-!          call PreisachBoundary( VP%AB, VP%SP(i), Hi, indHi,
-!      &      var, quickM )
-
-! ! AJOUT DE LA CONTRIBUTION AU VECTEUR MAGNETISATION
-!          M = M + SphWeight(i)*SphCoord(i,1:3)*
-!      &      calcM( VP%AB, VP%SP(i), Hi, indHi, quickM )
-
-! ! AJOUT DE LA CONTRIBUTION AU GRADIENT
-!          dMdH = dMdH + SphWeight(i)*SphTensor(i,1:3,1:3)*
-!      &      calcDMDHi( VP%AB, VP%SP(i), var )
-
-!       enddo
-
-! ! CALCUL DE LA DENSITE DE FLUX
-!       B = mu0*(H+M)
-
-! ! MISE A JOUR DU GRADIENT
-!       VP%dMdH0 = VP%dMdH1
-!       VP%dMdH1 = dHdH
-
-!       err = OK()
-
-!       return
-!       end subroutine PreisachB
 !======================================================================!
-! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              !
-!======================================================================!
+! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              ! ! A REFAIRE SANS CALCUL DE LA PREISACH BOUNDARY
+!======================================================================! ! DANS LA VERSION dBdt
       subroutine PreisachMu( VP, H, mu, err )
       implicit none
 ! ARGUMENTS
@@ -679,10 +507,9 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: Hi
+      double precision, dimension(nbSphQuad)       :: Hi
       integer                                      :: var
       logical                                      :: quickM
-      double precision, dimension(3,3)             :: dMdH
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
@@ -700,31 +527,30 @@
       endif
 
 ! INITIALISATION DE LA PERMEABILITE ET DU GRADIENT
-      dMdH(1:3,1:3)  = 0.0d0
       mu(1,1:3)      =  (/  mu0 , 0.0d0, 0.0d0 /)
       mu(2,1:3)      =  (/ 0.0d0,  mu0 , 0.0d0 /)
       mu(3,1:3)      =  (/ 0.0d0, 0.0d0,  mu0  /)
 
+! AJOUT DE LA PARTIE REVERSIBLE
+      mu = mu + dMrevdH( VP%AB, H )
+
+! PROJECTION ET NORMALISATION DU CHAMP
+      Hi = projNorm( VP%AB, H )
+
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
       do i = 1, nbSphQuad
-
-! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi = getIndex( VP%AB, proj(H,i) )
 
 ! COPIE TEMPORAIRE DE L'HISTORIQUE
          call tempScalarPreisach( VP%SP(i) )
 
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, SPtemp, Hi, var, quickM )
+         call PreisachBoundary( VP%AB, SPtemp, Hi(i), var, quickM )
 
 ! AJOUT DE LA CONTRIBUTION AU GRADIENT
-         dMdH = dMdH + SphWeight(i)*SphTensor(i,1:3,1:3)*
+         mu = mu + SphWeight(i)*SphTensor(i,1:3,1:3)*
      &      calcDMDH( VP%AB, SPtemp, var )
 
       enddo
-
-! CALCUL DE LA PERMEABILITE DIFFERENTIELLE
-      mu = mu + mu0*dMdH
 
       err = OK()
 
@@ -820,7 +646,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision                             :: Hi
+      double precision, dimension(nbSphQuad)       :: Hi
       integer                                      :: var
       logical                                      :: quickM
 
@@ -839,14 +665,14 @@
         return
       endif
 
+! PROJECTION ET NORMALISATION DU CHAMP
+      Hi = projNorm( VP%AB, H )
+
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
       do i = 1, nbSphQuad
 
-! PROJECTION DU CHAMP DANS L'ORIENTATION CONSIDEREE
-         Hi = getIndex( VP%AB, proj(H,i) )
-
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, VP%SP(i), Hi, var, quickM )
+         call PreisachBoundary( VP%AB, VP%SP(i), Hi(i), var, quickM )
 
 ! CALCUL DE LA SOMME PARTIELLE ET GESTION DE LA MEMOIRE
          if( .not. quickM )then
@@ -856,6 +682,8 @@
          endif
 
       enddo
+
+      err = OK()
 
       return
       end subroutine UpdateVectorPreisach
@@ -970,14 +798,119 @@
       return
       end subroutine ReadVectorPreisach
 !======================================================================!
+! NORMALISATION DE H ENTRE -N2 ET N2 ET PROJECTION SUR LA SPHERE       !
+!======================================================================!
+      function projNorm( AB, H )
+      implicit none
+      double precision, dimension(nbSphQuad)       :: projNorm
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision, dimension(3)               :: H
+
+! VARIABLES
+      integer                                      :: i  
+
+! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
+      do i = 1, nbSphQuad
+
+   ! PROJECTION SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
+         projNorm(i) = SphCoord(i,1)*H(1) + SphCoord(i,2)*H(2) 
+     &               + SphCoord(i,3)*H(3)
+
+   ! CLAMP ET NORMALISATION ENTRE -N2 ET N2
+         if( projNorm(i) > AB%Hsat )then
+            projNorm(i) = dble(N2)
+         elseif( projNorm(i) < -AB%Hsat )then
+            projNorm(i) = -dble(N2)
+         else
+            projNorm(i) = projNorm(i)/AB%dh
+         endif
+
+      enddo
+
+      return
+      end function projNorm
+!======================================================================!
+! CALCUL DE LA PARTIE REVERSIBLE DE LA MAGNETISATION                   !
+!======================================================================!
+      function Mrev( AB, H )
+      implicit none
+      double precision, dimension(3)               :: Mrev
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision, dimension(3)               :: H
+
+! VARIABLES
+      double precision                             :: normH, h1, h2
+
+! NORME DE H
+      normH = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+
+! CALCUL DE LA COURBE D'ANHYSTERESIS
+      if( normH < epsilon(1.0d0) )then
+   ! APPROXIMATION LORSQUE LA NORME DE H TEND VERS 0
+         Mrev(1:3) = 2.0d0*H(1:3)*(
+     &                AB%BH1(1)*AB%BH1(2)*cosh(AB%BH1(3))**(-2.0d0)
+     &              + AB%BH2(1)*AB%BH2(2)*cosh(AB%BH2(3))**(-2.0d0) )
+      else
+   ! CHAMPS DECALES
+         h1 = AB%BH1(2)*normH
+         h2 = AB%BH2(2)*normH
+
+   ! FORMULE DOUBLE TANH
+         Mrev(1:3) = AB%BH1(1)*( tanh(h1+AB%BH1(3))
+     &                         + tanh(h1-AB%BH1(3)) )
+     &             + AB%BH2(1)*( tanh(h2+AB%BH2(3))
+     &                         + tanh(h2-AB%BH2(3)) )
+         Mrev(1:3) = 0.5d0*Mrev(1:3)*H(1:3)/normH
+
+      endif
+
+      return
+      end function Mrev
+!======================================================================!
+! CALCUL DU GRADIENT DE LA PARTIE REVERSIBLE DE LA MAGNETISATION       !
+!======================================================================!
+      function dMrevdH( AB, H )
+      implicit none
+      double precision, dimension(3,3)             :: dMrevdH
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision, dimension(3)               :: H
+
+! VARIABLES
+      double precision                             :: normH, h1, h2, dM
+
+! NORME DE H
+      normH = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+
+! CALCUL DE LA DERIVEE DE LA COURBE D'ANHYSTERESIS
+   ! CHAMPS DECALES
+         h1 = AB%BH1(2)*normH
+         h2 = AB%BH2(2)*normH
+
+   ! DERIVEE DOUBLE TANH
+         dM = AB%BH1(1)*AB%BH1(2)*( cosh(h1+AB%BH1(3))**(-2.0d0)
+     &                            + cosh(h1-AB%BH1(3))**(-2.0d0) )
+     &      + AB%BH2(1)*AB%BH2(2)*( cosh(h2+AB%BH2(3))**(-2.0d0)
+     &                            + cosh(h2-AB%BH2(3))**(-2.0d0) )
+         dM = 0.5d0*dM
+
+! CONSTRUCTION DU TENSEUR
+         dMrevdH(1,1:3) = (/ dM , 0.0d0 , 0.0d0 /)
+         dMrevdH(2,1:3) = (/ 0.0d0 , dM , 0.0d0 /)
+         dMrevdH(3,1:3) = (/ 0.0d0 , 0.0d0 , dM /) 
+
+      return
+      end function dMrevdH
+!======================================================================!
 !                                                                      !
 !======================================================================!
 
-!======================================================================!
-!                                                                      !
-!                     MODELE DE PREISACH SCALAIRE                      !
-!                                                                      !
-!======================================================================!
+
+!----------------------------------------------------------------------!                                                                     !                     
+!                   MODELE DE PREISACH SCALAIRE                        !
+!----------------------------------------------------------------------!
 
 !======================================================================!
 ! INITIALISATION DE L'HISTORIQUE DE PREISACH SCALAIRE                  !
@@ -1009,18 +942,18 @@
 ! CAS SATURE POSITIF
       if( initMsat > 0.0d0 )then
          SP%n = 2
-         SP%prevMax(1) =  DBLE(N2)
-         SP%prevMin(1) = -DBLE(N2)
-         SP%prevMax(2) =  DBLE(N2)
+         SP%prevMax(1) =  initMsat
+         SP%prevMin(1) = -initMsat
+         SP%prevMax(2) =  initMsat
          SP%prevMin(2) =  0.0d0
 
 ! CAS SATURE NEGATIF
       else if(  initMsat < 0.0d0 )then
          SP%n = 2
-         SP%prevMax(1) =  DBLE(N2)
-         SP%prevMin(1) = -DBLE(N2)
+         SP%prevMax(1) = -initMsat
+         SP%prevMin(1) =  initMsat
          SP%prevMax(2) =  0.0d0
-         SP%prevMin(2) = -DBLE(N2)
+         SP%prevMin(2) =  initMsat
 
 ! CAS DEMAGNETISE
       else
@@ -1105,18 +1038,21 @@
 !======================================================================!
 ! CALCUL DE LA CONTRIBUTION A LA MAGNETISATION                         !
 !======================================================================!
-      function calcM( AB, SP, H, quickM )
+      function calcM( AB, SP )
       implicit none
       double precision                             :: calcM
 ! ARGUMENTS
       type(AlphaBeta)                              :: AB
       type(ScalarPreisach)                         :: SP 
-      double precision                             :: H
-      logical                                      :: quickM
       
 ! VARIABLES
       integer                                      :: j
+      double precision                             :: H
       
+! CHAMP H NORMALISE ENTRE -N2 ET N2
+! NOTE : H = SP%prevH, CAR calcM EST APPELE APRES PreisachBoundary
+      H = SP%prevH
+
 ! TERMES ESSENTIELS
       calcM = - Everett( SP%prevMax(1), SP%prevMin(1), AB%E )
      &   + 2.0d0*Everett( H, SP%prevMin(SP%n), AB%E )
@@ -1140,8 +1076,8 @@
       subroutine calcPartialSum( AB, SP )
       implicit none
 ! ARGUMENTS
-      type(AlphaBeta)                              :: AB
-      type(ScalarPreisach)                         :: SP 
+      type(AlphaBeta), intent(inout)               :: AB
+      type(ScalarPreisach), intent(inout)          :: SP 
       
 ! VARIABLES
       integer                                      :: j
@@ -1312,6 +1248,15 @@
       return
       end subroutine dynamicScalarPreisachHist
 !======================================================================!
+!                                                                      !
+!======================================================================!
+
+
+!----------------------------------------------------------------------! 
+!                         EVERETT FUNCTION                             !
+!----------------------------------------------------------------------! 
+
+!======================================================================!
 ! INTERPOLATION 2D DANS LE PLAN ALPHA-BETA                             !
 !======================================================================!
       function Everett( Ha, Hb, E )
@@ -1349,6 +1294,7 @@
       Everett = 0.0d0
 
 ! INDEX DES SOMMETS
+! NOTE : LE CHAMP H EST NORMALISE ENTRE -N2 ET N2
       iHa(1) = CEILING( Ha )
       iHa(2) = iHa(1)
       iHa(3) = FLOOR( Ha )
@@ -1397,39 +1343,147 @@
       return
       end function Everett
 !======================================================================!
-! PROJECTION SUR L'ORIENTATION i                                       !
+! CONSTRUCTION DE LA FONCTION D'EVERETT HYPERBOLIQUE                   !
 !======================================================================!
-      function proj( H, i )
+      subroutine TanhEverettBuilder( AB )
       implicit none
-      double precision                             :: proj
 ! ARGUMENTS
-      double precision, dimension(3)               :: H
-      integer                                      :: i  
-      
-      proj = SphCoord(i,1)*H(1)+SphCoord(i,2)*H(2)+SphCoord(i,3)*H(3)
+      type(AlphaBeta), intent(inout)               :: AB
+
+! VARIABLES
+      integer                                      :: i, a, b
+      double precision                             :: Msat, Mrem
+      double precision                             :: Ms1, c1, r1
+      double precision                             :: Ms2, c2, r2
+      double precision, dimension(-N2:N2)          :: Mp, Mm, An, Dm, F
+
+! PARAMETRES
+      Ms1 = AB%BH1(1)
+      c1  = AB%BH1(2)
+      r1  = AB%BH1(3)
+      Ms2 = AB%BH2(1)
+      c2  = AB%BH2(2)
+      r2  = AB%BH2(3)
+
+! CYCLE MAJEUR, ANHYSTERESIS ET HYSTERESIS IRREVERSIBLE
+      do i = -N2, N2
+         Mp(i) = Ms1*tanh(c1*AB%h(i)+r1) + Ms2*tanh(c2*AB%h(i)+r2)
+         Mm(i) = Ms1*tanh(c1*AB%h(i)-r1) + Ms2*tanh(c2*AB%h(i)-r2)
+         An(i) = 0.5d0*(Mp(i)+Mm(i))
+         Dm(i) = 0.5d0*(Mp(i)-Mm(i))
+      enddo
+
+! MAGNETISATION A SATURATION, A REMANENCE
+      Msat = An(N2)
+      Mrem = Dm(0)
+
+! CONSTRUCTION DE LA FONCTION D'INTERPOLATION
+      F(0) = 0.0d0
+      do i = 1, N2
+         F(i)  = Dm(i)*(An(i)+Dm(i)-Msat-Mrem)/(Msat*Mrem)+1.0d0
+         F(-i) = -F(i)
+      enddo
+
+! CONSTRUCTION DE LA FONCTION D'EVERETT
+! (PARTIE IRREVERSIBLE UNIQUEMENT)
+      do a = -N2, N2
+         do b = -N2, N2
+            if( a >= b )then
+               AB%E(a,b) = 0.5d0*( Dm(a)*F(b) - Dm(b)*F(a) )
+            else
+               AB%E(a,b) = 0.0d0
+            endif
+         enddo
+      enddo
 
       return
-      end function proj
+      end subroutine TanhEverettBuilder
 !======================================================================!
-! CALCUL DE L'INDEX LE PLUS PRES                                       !
+! CONVERSION DE LA FONCTION D'EVERETT 1D EN 3D                         !
 !======================================================================!
-      function getIndex( AB, H )
+      subroutine ConvertEverettTo3D( AB )
       implicit none
-      double precision                             :: getIndex
 ! ARGUMENTS
-      type(AlphaBeta)                              :: AB
-      double precision                             :: H  
+      type(AlphaBeta), intent(inout)               :: AB
 
-      if( H >= AB%Asat )then
-        getIndex = DBLE(N2)
-      else if( H <= -AB%Asat )then
-        getIndex = DBLE(-N2)
-      else
-        getIndex = AB%H2ind*H
-      endif
+! VARIABLES
+      integer                                      :: a, b
+      double precision                             :: alpha, beta
+      double precision, dimension(-N2:N2,-N2:N2)   :: E3D
+
+! CALCUL DU GRADIENT DE LA FONCTION
+      call GradientEverett( AB )
+
+! CONVERSION DE LA FONCTION D'EVERETT
+      do a = -N2, N2
+         do b = -N2, N2
+            if( a >= b )then
+         ! VALEURS DES CHAMPS ALPHA, BETA
+               alpha = AB%h(a)
+               beta  = AB%h(b)
+
+         ! REECRITURE DE MAYERGOYZ 2003 FORMULE 3.168
+               E3D(a,b) = 2.0d0*AB%E(a,b) + alpha*AB%dEda(a,b)
+     &                     - beta*AB%dEdb(a,b)
+
+            else
+               E3D(a,b) = 0.0d0
+
+            endif
+         enddo
+      enddo
+
+! REMPLACEMENT DANS LA STRUCTURE DE DONNEES
+      AB%E = E3D
 
       return
-      end function getIndex
+      end subroutine ConvertEverettTo3D
+!======================================================================!
+! CONVERSION DE LA FONCTION D'EVERETT 1D EN 3D                         !
+!======================================================================!
+      subroutine GradientEverett( AB )
+      implicit none
+! ARGUMENTS
+      type(AlphaBeta), intent(inout)               :: AB
+
+! VARIABLES
+      integer                                      :: a, b
+
+! DERIVEE DE EVERETT
+! NOTE : AB%dEdb est en fait -dE/db pour avoir des valeurs positives
+!        Les derivees sont d'ordre 1 sur les cotes et d'ordre 2 ailleurs
+      do a = -N2, N2
+         do b = -N2, N2
+            if( a==N2 .and. b==-N2 )then
+               AB%dEda(a,b) = 0.0d0
+               AB%dEdb(a,b) = 0.0d0
+            elseif( a==-N2 .and. b==-N2 )then
+              AB%dEda(a,b) = AB%E(a+1,b)/AB%dh
+              AB%dEdb(a,b) = 0.0d0
+            elseif( a==N2 .and. b==N2 )then
+              AB%dEda(a,b) = 0.0d0
+              AB%dEdb(a,b) = AB%E(a,b-1)/AB%dh
+            elseif( a == N2 )then
+               AB%dEda(a,b) = 0.0d0
+               AB%dEdb(a,b) = 0.5d0*( AB%E(a,b-1)-AB%E(a,b+1) )/AB%dh
+            elseif( b == -N2 )then
+               AB%dEda(a,b) = 0.5d0*( AB%E(a+1,b)-AB%E(a-1,b) )/AB%dh
+               AB%dEdb(a,b) = 0.0d0
+            elseif( a==b )then
+               AB%dEda(a,b) = AB%E(a+1,b)/AB%dh
+               AB%dEdb(a,b) = AB%E(a,b-1)/AB%dh
+            elseif( a>b )then
+               AB%dEda(a,b) = 0.5d0*( AB%E(a+1,b)-AB%E(a-1,b) )/AB%dh
+               AB%dEdb(a,b) = 0.5d0*( AB%E(a,b-1)-AB%E(a,b+1) )/AB%dh
+            else
+               AB%dEda(a,b) = 0.0d0
+               AB%dEdb(a,b) = 0.0d0
+            endif
+         enddo
+      enddo 
+
+      return
+      end subroutine GradientEverett
 !======================================================================!
 !                                                                      !
 !======================================================================!

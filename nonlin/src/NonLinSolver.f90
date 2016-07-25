@@ -63,7 +63,7 @@
       type(MXEData), pointer                    :: MXE         => NULL()
       type(MXPhysicsData), pointer              :: MXPD        => NULL()
       type(MXHistoryData), pointer              :: MXHD        => NULL()
-      logical                                   :: writeHistory= .false.
+      logical                                :: writeHistory   = .false.
 #endif      
 
 ! DONNEES DU PROBLEME
@@ -119,6 +119,9 @@
       double precision, dimension(:), pointer   :: dSOLdt      => NULL()
       double precision, dimension(:), pointer   :: dSOL        => NULL()
       double precision, dimension(:), pointer   :: RHS         => NULL()
+
+      double precision, dimension(:), pointer   :: y0          => NULL()
+      double precision, dimension(:), pointer   :: yp0         => NULL()
 
 ! REORDONNEMENT DES INDICES
       logical                                   :: reordering  = .false. 
@@ -574,8 +577,12 @@
       
          idum = getMeshNbDOF(NLS%MD, err)         
          call TimeSchemeInitialize( NLS%TSD, TimeScheme, order, adapt,
-     &      WithRestart, dt, ratio0, dtRtol, dtAtol, idum, err )          
-         if(err /= 0) stop 
+     &      WithRestart, dt, ratio0, dtRtol, dtAtol, idum, err )
+   ! ASSOCIATION DES POINTEURS POUR LES PREDICTIONS         
+         if(err==0)then
+            call associateTSDPredict( NLS%TSD, NLS%y0, NLS%yp0, err)
+         endif
+         if(err /= 0) stop
 
 ! MODULE D'ELECTRO-MAGNETISME 
          write(IOS_STDOUT,'(a)') 
@@ -590,8 +597,8 @@
          endif
 
          call MXEInitialize( NLS%MXE, NLS%MD, NLS%ED, NLS%MXPD,
-     &      NLS%QD, NLS%MXHD, problem, du, precdeg, unsteady, MXmixed,
-     &      MXregularized, MXeps, MXOptVar, ProjDim, err )
+     &      NLS%QD, NLS%MXHD, problem, du, precdeg, unsteady, adapt,
+     &      MXmixed, MXregularized, MXeps, MXOptVar, ProjDim, err )
          if(err /= 0) stop
 
 #endif         
@@ -812,6 +819,9 @@
       nullify(NLS%SOL)
       nullify(NLS%t)
 
+      nullify(NLS%y0)
+      nullify(NLS%yp0)
+
       call delMat(NLS%AMat,err)
       call delMat(NLS%PMat,err)
       
@@ -837,7 +847,7 @@
       from = 'NLSAssembly'
       message = ''
 
-! CALCUL DE LA DERIVEE                                                  !!! Est-ce que ce calcul de derivee est necessaire a chaque assemblage?
+! CALCUL DE LA DERIVEE
       if(NLS%unsteady) call TimeSchemeDiff
      &   (
      &   NLS%TSD, NLS%SOL, NLS%dSOLdt, NLS%SOLCj, err
@@ -1728,6 +1738,15 @@
      &   (
      &   NLS%TSD, NLS%SOL(1)%DP, NLS%time, restart, NewtonFailure, err
      &   )
+
+! CALCUL DES PREDICTIONS DE B
+#ifdef MAXWELL_
+      if(trim(NLS%equation)=='MXE')then
+         call MXETimeSchemePredictB( NLS%MXE, NLS%y0, NLS%yp0, err )
+      endif
+#endif
+
+! ON NE CHANGE RIEN D'AUTRE SI RESTART
       if(restart)then 
          err = OK()
          return
@@ -1849,7 +1868,7 @@
          call MXEWriteSolution
      &   (
      &   NLS%MXE, trim(filename), NLS%maxTimeStep, 
-     &   NLS%timeStep, NLS%time, dt, NLS%SOL(1)%DP, err
+     &   NLS%timeStep, NLS%time, dt, NLS%SOL(1)%DP, NLS%SOLCj, err
      &   )
          if(err /= 0) return
 #endif         

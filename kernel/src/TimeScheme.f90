@@ -1042,6 +1042,31 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
+      subroutine associateTSDPredict( TSD, y0, yp0, err )
+      implicit none 
+! ARGUMENT(S)
+      type(TimeSchemeData), intent(inout)       :: TSD
+      double precision, dimension(:), pointer   :: y0
+      double precision, dimension(:), pointer   :: yp0
+      integer, intent(out)                      :: err
+
+! VERIFICATION
+      if(.not. TSD%INITIALIZED)then
+         err = FAILURE()
+         call WriteErrMessage(err,'associateTSDPredict')
+         return
+      endif
+
+! RECUPERATION DES PERDICTIONS
+      y0  => TSD%y0
+      yp0 => TSD%yp0
+
+      err = OK()
+      return 
+      end subroutine associateTSDPredict
+!======================================================================!
+!                                                                      !
+!======================================================================!
       double precision function getTime(TSD, err)
       implicit none 
 ! ARGUMENT(S)
