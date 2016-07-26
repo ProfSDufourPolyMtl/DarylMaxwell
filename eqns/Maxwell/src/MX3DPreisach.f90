@@ -40,7 +40,7 @@
 !======================================================================!
 ! DONNEES POUR LA QUADRADURE D'INTEGRATION A LA SURFACE D'UNE SPHERE   !
 !======================================================================!
-      include 'MX3DLebedev.h'
+      include 'MX3DLebedevO5.h'
       
 !======================================================================!
 ! STRUCTURE DE DONNE CONTENANT L'INFORMATION D'UN MATERIAU             !
@@ -252,14 +252,11 @@
          AB%h(i) = DBLE(i)*AB%dh
       enddo
 
-! FONCTION D'EVERETT HYPERBOLIQUE
+! FONCTION D'EVERETT 1D DOUBLE TANGENTE HYPERBOLIQUE
       call TanhEverettBuilder( AB )
 
-! CALCUL DE LA TRANSFORMEE POUR LE MODELE DE PREISACH
+! CALCUL DE LA TRANSFORMEE POUR LE MODELE DE PREISACH 3D
       call ConvertEverettTo3D( AB )
-
-! CALCUL DU GRADIENT DE LA FONCTION D'EVERETT
-      call GradientEverett( AB )
 
 ! MISE A JOUR DU STATUT DE L'INITIALISATION
       AB%init = .true.
@@ -1358,7 +1355,8 @@
       double precision                             :: Msat, Mrem
       double precision                             :: Ms1, c1, r1
       double precision                             :: Ms2, c2, r2
-      double precision, dimension(-N2:N2)          :: Mp, Mm, An, Dm, F
+      double precision, dimension(-N2:N2)          :: Mp, Mm, Dm, F
+      double precision, dimension(-N2:N2)          :: dMp, dMm, dDm, dF
 
 ! PARAMETRES
       Ms1 = AB%BH1(1)
@@ -1368,33 +1366,50 @@
       c2  = AB%BH2(2)
       r2  = AB%BH2(3)
 
-! CYCLE MAJEUR, ANHYSTERESIS ET HYSTERESIS IRREVERSIBLE
+! CYCLE MAJEUR D'HYSTERESIS, IRREVERSIBILITE ET DERIVEES
       do i = -N2, N2
-         Mp(i) = Ms1*tanh(c1*AB%h(i)+r1) + Ms2*tanh(c2*AB%h(i)+r2)
-         Mm(i) = Ms1*tanh(c1*AB%h(i)-r1) + Ms2*tanh(c2*AB%h(i)-r2)
-         An(i) = 0.5d0*(Mp(i)+Mm(i))
-         Dm(i) = 0.5d0*(Mp(i)-Mm(i))
+         Mp(i)  = Ms1*tanh(c1*AB%h(i)+r1) + Ms2*tanh(c2*AB%h(i)+r2)
+         dMp(i) = Ms1*c1*cosh(c1*AB%h(i)+r1)**(-2.0d0) + 
+     &            Ms2*c2*cosh(c2*AB%h(i)+r2)**(-2.0d0)
+         
+         Mm(i)  = Ms1*tanh(c1*AB%h(i)-r1) + Ms2*tanh(c2*AB%h(i)-r2)
+         dMm(i) = Ms1*c1*cosh(c1*AB%h(i)-r1)**(-2.0d0) + 
+     &            Ms2*c2*cosh(c2*AB%h(i)-r2)**(-2.0d0)
+
+         Dm(i)  = 0.5d0*(Mp(i) - Mm(i))
+         dDm(i) = 0.5d0*(dMp(i) - dMm(i))
       enddo
 
 ! MAGNETISATION A SATURATION, A REMANENCE
-      Msat = An(N2)
+      Msat = Mm(N2)
       Mrem = Dm(0)
 
-! CONSTRUCTION DE LA FONCTION D'INTERPOLATION
-      F(0) = 0.0d0
-      do i = 1, N2
-         F(i)  = Dm(i)*(An(i)+Dm(i)-Msat-Mrem)/(Msat*Mrem)+1.0d0
-         F(-i) = -F(i)
+! CONSTRUCTION DE LA FONCTION D'INTERPOLATION ET SA DERIVEE
+      do i = -N2, N2
+         if( i >= 0 )then
+            F(i)  = Dm(i)*(Mp(i)-Msat-Mrem)/(Msat*Mrem)+1.0d0
+            dF(i) = (dDm(i)*(Mp(i)-Msat-Mrem)+dMp(i)*Dm(i))/(Msat*Mrem)
+         else
+            F(i)  = Dm(i)*(Mm(i)+Msat+Mrem)/(Msat*Mrem)-1.0d0
+            dF(i) = (dDm(i)*(Mm(i)+Msat+Mrem)+dMm(i)*Dm(i))/(Msat*Mrem)
+         endif
       enddo
 
-! CONSTRUCTION DE LA FONCTION D'EVERETT
-! (PARTIE IRREVERSIBLE UNIQUEMENT)
+! CONSTRUCTION DE LA FONCTION D'EVERETT 1D ET DE SA DERIVEE
+! NOTES : PARTIE IRREVERSIBLE UNIQUEMENT
+!         dEdb = -dEdb (On calcul - la derivee par rapport a beta)
       do a = -N2, N2
          do b = -N2, N2
             if( a >= b )then
-               AB%E(a,b) = 0.5d0*( Dm(a)*F(b) - Dm(b)*F(a) )
+               AB%E(a,b)    = 0.5d0*( Dm(a)*F(b) - Dm(b)*F(a) )   
+               AB%dEda(a,b) = 0.5d0*( dDm(a)*F(b) - Dm(b)*dF(a) )
+               AB%dEdb(a,b) = 0.5d0*( dDm(b)*F(a) - Dm(a)*dF(b) )
+
             else
-               AB%E(a,b) = 0.0d0
+               AB%E(a,b)    = 0.0d0
+               AB%dEda(a,b) = 0.0d0
+               AB%dEdb(a,b) = 0.0d0
+
             endif
          enddo
       enddo
@@ -1411,23 +1426,15 @@
 
 ! VARIABLES
       integer                                      :: a, b
-      double precision                             :: alpha, beta
       double precision, dimension(-N2:N2,-N2:N2)   :: E3D
-
-! CALCUL DU GRADIENT DE LA FONCTION
-      call GradientEverett( AB )
 
 ! CONVERSION DE LA FONCTION D'EVERETT
       do a = -N2, N2
          do b = -N2, N2
             if( a >= b )then
-         ! VALEURS DES CHAMPS ALPHA, BETA
-               alpha = AB%h(a)
-               beta  = AB%h(b)
-
          ! REECRITURE DE MAYERGOYZ 2003 FORMULE 3.168
-               E3D(a,b) = 2.0d0*AB%E(a,b) + alpha*AB%dEda(a,b)
-     &                     - beta*AB%dEdb(a,b)
+               E3D(a,b) = 2.0d0*AB%E(a,b) + AB%h(a)*AB%dEda(a,b)
+     &                     - AB%h(b)*AB%dEdb(a,b)
 
             else
                E3D(a,b) = 0.0d0
@@ -1439,10 +1446,14 @@
 ! REMPLACEMENT DANS LA STRUCTURE DE DONNEES
       AB%E = E3D
 
+! CALCUL DU GRADIENT DE LA FONCTION D'EVERETT 3D
+      call GradientEverett( AB )
+
+
       return
       end subroutine ConvertEverettTo3D
 !======================================================================!
-! CONVERSION DE LA FONCTION D'EVERETT 1D EN 3D                         !
+! GRADIENT NUMERIQUE DE LA FONCTION D'EVERETT 3D                       !
 !======================================================================!
       subroutine GradientEverett( AB )
       implicit none
