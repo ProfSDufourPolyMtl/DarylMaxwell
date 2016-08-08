@@ -1,0 +1,165 @@
+!======================================================================!
+! LOIS DE COMPORTEMENT DES MATERIAUX MAGNETIQUES NON LINEAIRES
+! ANHYSTERETIQUES
+! Maxime Tousignant, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
+!
+! INFORMATIONS A FOURNIR POUR UN MATERIAU
+!
+! mu(H)    = mu0*( 1 + Chi(H) )  (tenseur 3x3)
+! dmudH(H) = mu0*dChidH(H)       (tenseur 3x3x3)
+!
+!
+! MATERIAUX IMPLEMENTES ET LEURS PARAMETRES D'ENTREE
+!
+! TANH - Magnetisation suivant une tangente hyperbolique
+! 1   : mu0    : [H/m]  : Permeabilite du vide
+! 2   : murMax : [s.u.] : Permeabilite relative a H=0
+! 3   : Msat   : [T]    : Magnetisation a saturation
+!
+! ERF  - Magnetisation suivant une fonction erreur
+! 1   : mu0    : [H/m]  : Permeabilite du vide
+! 2   : murMax : [s.u.] : Permeabilite relative a H=0
+! 3   : Msat   : [T]    : Magnetisation a saturation      
+! 
+!======================================================================!
+! TANGENTE HYPERBOLIQUE                                                !
+!======================================================================!
+      subroutine TanhMu( mu0, murMax, Msat, H, mu )
+      implicit none 
+! ARGUMENTS
+      double precision, intent(in)                    :: mu0   
+      double precision, intent(in)                    :: murMax
+      double precision, intent(in)                    :: Msat  
+      double precision, dimension(3), intent(in)      :: H    
+      double precision, dimension(3,3), intent(out)   :: mu   
+      
+! VARIABLE(S)
+      double precision                          :: muScal, c, normH
+
+! INITIALISATION
+      normH = NORM2(H(1:3)) 
+      c = mu0*murMax/Msat
+
+! CALCUL DE LA PERMEABILITE SUIVANT UNE TANGENTE HYPERBOLIQUE
+      if(normH < epsilon(1.0d0))then
+         muScal = mu0 + mu0*murMax
+      else
+         muScal = mu0 + Msat*tanh(c*normH)/normH
+      endif
+
+! CONSTRUCTION DU TENSEUR
+      mu(1,1:3) = (/ muScal , 0.0d0 , 0.0d0 /)
+      mu(2,1:3) = (/ 0.0d0 , muScal , 0.0d0 /)
+      mu(3,1:3) = (/ 0.0d0 , 0.0d0 , muScal /) 
+
+      return
+      end subroutine TanhMu
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine DTanhMu( mu0, murMax, Msat, H, dmu )
+      implicit none 
+! ARGUMENTS
+      double precision, intent(in)                    :: mu0   
+      double precision, intent(in)                    :: murMax
+      double precision, intent(in)                    :: Msat  
+      double precision, dimension(3), intent(in)      :: H    
+      double precision, dimension(3,3,3), intent(out) :: dmu   
+      
+! VARIABLE(S)
+      double precision                          :: dmuScal, c, normH
+
+! INITIALISATION
+      normH = NORM2(H(1:3)) 
+      c = mu0*murMax/Msat
+
+! CALCUL DE LA PERMEABILITE SUIVANT UNE TANGENTE HYPERBOLIQUE
+      if(normH < epsilon(1.0d0))then
+         dmuScal = 0.0d0
+      else
+         dmuScal = c*cosh(c*normH)**(-2.0d0) - tanh(c*normH)/normH
+         dmuScal = Msat*dmuScal/normH
+      endif
+
+! CONSTRUCTION DU TENSEUR
+      dmu(1:3,1:3,1:3) = 0.0d0
+      dmu(1,1,1) = dmuScal
+      dmu(2,2,2) = dmuScal
+      dmu(3,3,3) = dmuScal
+
+      return
+      end subroutine DTanhMu
+!======================================================================!
+! FONCTION ERREUR                                                      !
+!======================================================================!
+      subroutine ErfMu( mu0, murMax, Msat, H, mu )
+      implicit none 
+! ARGUMENTS
+      double precision, intent(in)                    :: mu0   
+      double precision, intent(in)                    :: murMax
+      double precision, intent(in)                    :: Msat  
+      double precision, dimension(3), intent(in)      :: H    
+      double precision, dimension(3,3), intent(out)   :: mu   
+      
+! VARIABLE(S)
+      double precision                          :: muScal, c, normH
+
+! INITIALISATION
+      normH = NORM2(H(1:3)) 
+      c = 0.5d0*sqrt(CST_PI)*mu0*murMax/Msat
+
+! CALCUL DE LA PERMEABILITE SUIVANT UNE TANGENTE HYPERBOLIQUE
+      if(normH < epsilon(1.0d0))then
+         muScal = mu0 + mu0*murMax
+      else
+         muScal = mu0 + Msat*erf(c*normH)/normH
+      endif
+
+! CONSTRUCTION DU TENSEUR
+      mu(1,1:3) = (/ muScal , 0.0d0 , 0.0d0 /)
+      mu(2,1:3) = (/ 0.0d0 , muScal , 0.0d0 /)
+      mu(3,1:3) = (/ 0.0d0 , 0.0d0 , muScal /) 
+
+      return
+      end subroutine ErfMu
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine DErfMu( mu0, murMax, Msat, H, dmu )
+      implicit none 
+! ARGUMENTS
+      double precision, intent(in)                    :: mu0   
+      double precision, intent(in)                    :: murMax
+      double precision, intent(in)                    :: Msat  
+      double precision, dimension(3), intent(in)      :: H    
+      double precision, dimension(3,3,3), intent(out) :: dmu   
+      
+! VARIABLE(S)
+      double precision                          :: dmuScal, c, normH
+
+! INITIALISATION
+      normH = NORM2(H(1:3)) 
+      c = 0.5d0*sqrt(CST_PI)*mu0*murMax/Msat
+
+! CALCUL DE LA PERMEABILITE SUIVANT UNE TANGENTE HYPERBOLIQUE
+      if(normH < epsilon(1.0d0))then
+         dmuScal = 0.0d0
+      else
+         dmuScal = 2.0d0/sqrt(CST_PI)*c*exp(-(c*normH)**2.0d0)
+     &         - erf(c*normH)/normH
+         dmuScal = Msat*dmuScal/normH
+      endif
+
+! CONSTRUCTION DU TENSEUR
+      dmu(1:3,1:3,1:3) = 0.0d0
+      dmu(1,1,1) = dmuScal
+      dmu(2,2,2) = dmuScal
+      dmu(3,3,3) = dmuScal
+
+      return
+      end subroutine DErfMu
+!======================================================================!
+!                                                                      !
+!======================================================================!

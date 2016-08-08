@@ -1,3 +1,8 @@
+!======================================================================!
+! INTEGRATION ET CONSTRUCTION DU SYSTEME ALGEBRIQUE
+! Roland Rivard, Maxime Tousignant, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
       module MX3DResiduMod
       use ErrorMod
       use ElementMod
@@ -89,388 +94,7 @@
 !======================================================================!
       subroutine VectMassH
      &  (
-     &  RW, ED, A, dHdt, PsiH, dHkdt, nbPsiH, Cj, muk, dmuk, nbQuad,
-     &  weight, jac, buildMat, diff, elMat, elRHS, err
-     &  )
-      implicit none 
-! ARGUMENT(S)
-      type(MX3DResiduWorkspace), intent(inout)        :: RW
-      type(ElementData), intent(in)                   :: ED
-      double precision, intent(in)                    :: A
-      double precision, dimension(:), intent(in)      :: dHdt
-      double precision, dimension(:,:,:), intent(in)  :: PsiH
-      integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:,:), intent(in)    :: dHkdt     
-      double precision, intent(in)                    :: Cj
-      double precision, dimension(:,:,:), intent(in)  :: muk
-      double precision, dimension(:,:,:,:)            :: dmuk
-      integer, intent(in)                             :: nbQuad
-      double precision, dimension(:), intent(in)      :: weight
-      double precision, intent(in)                    :: jac
-      logical, intent(in)                             :: buildMat
-      logical, intent(in)                             :: diff
-      double precision, dimension(:,:), intent(inout) :: elMat
-      double precision, dimension(:), intent(inout)   :: elRHS
-      integer, intent(out)                            :: err 
-
-! VARIABLE(S)
-      integer                                   :: i            = 0
-      integer                                   :: k            = 0
-      integer                                   :: n            = 0
-
-! CONSTRUCTION DU TERME DE MASSE
-      do n = 1, nbPsiH
-         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
-
-         do k = 1, nbQuad
-            RW%RESIDU(1:nbPsiH) =
-     &      RW%RESIDU(1:nbPsiH) +
-     &      ((muk(1,1,k)*PsiH(n,1,k) + 
-     &        muk(1,2,k)*PsiH(n,2,k) + 
-     &        muk(1,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,1,k)   
-     &
-     &      +(muk(2,1,k)*PsiH(n,1,k) + 
-     &        muk(2,2,k)*PsiH(n,2,k) + 
-     &        muk(2,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,2,k)     
-     &
-     &      +(muk(3,1,k)*PsiH(n,1,k) + 
-     &        muk(3,2,k)*PsiH(n,2,k) + 
-     &        muk(3,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,3,k))*weight(k)
-         enddo
-
-         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
-
-! AJOUT A LA MATRICE ELEMENTAIRE
-         if(buildMat)then
-            elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n)
-     &                        + RW%RESIDU(1:nbPsiH)*Cj
-         endif
-
-! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
-         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - 
-     &                     RW%RESIDU(1:nbPsiH)*dHdt(n)
-      enddo
-      
-! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
-      call VectDMassH
-     &  (
-     &  RW, ED, A, PsiH, nbPsiH, dHkdt, dmuk, nbQuad, weight, jac, 
-     &  buildMat, diff, elMat, err
-     &  )
-
-      err = OK()
-      return
-      end subroutine VectMassH
-!======================================================================!
-!                                                                      !
-!======================================================================!
-      subroutine VectGradMuMass
-     &  (
-     &  RW, ED, A, H, dHdt, PsiH, Hk, dHkdt, nbPsiH, Cj, gradmuk,
-     &  dgradmuk, nbQuad, weight, jac, buildMat, diff, elMat, elRHS, 
-     &  err
-     &  )
-      implicit none 
-! ARGUMENT(S)
-      type(MX3DResiduWorkspace), intent(inout)        :: RW
-      type(ElementData), intent(in)                   :: ED
-      double precision, intent(in)                    :: A
-      double precision, dimension(:), intent(in)      :: H
-      double precision, dimension(:), intent(in)      :: dHdt
-      double precision, dimension(:,:,:), intent(in)  :: PsiH
-      integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:,:), intent(in)    :: Hk
-      double precision, dimension(:,:), intent(in)    :: DHkDt      
-      double precision, intent(in)                    :: Cj
-      double precision, dimension(:,:,:,:)            :: gradmuk
-      double precision, dimension(:,:,:,:,:)          :: dgradmuk
-      integer, intent(in)                             :: nbQuad
-      double precision, dimension(:), intent(in)      :: weight
-      double precision, intent(in)                    :: jac
-      logical, intent(in)                             :: buildMat
-      logical, intent(in)                             :: diff
-      double precision, dimension(:,:), intent(inout) :: elMat
-      double precision, dimension(:), intent(inout)   :: elRHS
-      integer, intent(out)                            :: err 
-
-! VARIABLE(S)
-      integer                                   :: i            = 0
-      integer                                   :: k            = 0
-      integer                                   :: n            = 0
-      double precision, dimension(3,3)          :: dmukdt 
-      double precision                          :: norm 
-      
-! VERIFICATION DE DMUK
-      norm = MAXVAL(ABS(gradmuk(1:3,1:3,1:3,1:nbQuad)))
-
-      if(norm == 0.0d0)then 
-         err = OK()
-         return
-      endif       
-
-! CONSTRUCTION DU TERME DE MASSE
-      do n = 1, nbPsiH
-         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
-
-         do k = 1, nbQuad
-            dmukdt = gradmuk(1,1:3,1:3,k)*dHkdt(1,k)
-     &             + gradmuk(2,1:3,1:3,k)*dHkdt(2,k)
-     &             + gradmuk(3,1:3,1:3,k)*dHkdt(3,k)
-         
-            RW%RESIDU(1:nbPsiH) =
-     &      RW%RESIDU(1:nbPsiH) +
-     &      ((dmukdt(1,1)*PsiH(n,1,k) + 
-     &        dmukdt(1,2)*PsiH(n,2,k) + 
-     &        dmukdt(1,3)*PsiH(n,3,k))*PsiH(1:nbPsiH,1,k)   
-     &
-     &      +(dmukdt(2,1)*PsiH(n,1,k) + 
-     &        dmukdt(2,2)*PsiH(n,2,k) + 
-     &        dmukdt(2,3)*PsiH(n,3,k))*PsiH(1:nbPsiH,2,k)     
-     &
-     &      +(dmukdt(3,1)*PsiH(n,1,k) + 
-     &        dmukdt(3,2)*PsiH(n,2,k) + 
-     &        dmukdt(3,3)*PsiH(n,3,k))*PsiH(1:nbPsiH,3,k))*weight(k)
-         enddo 
-         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
-
-! AJOUT A LA MATRICE ELEMENTAIRE
-         if(buildMat)then
-            elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + RW%RESIDU(1:nbPsiH)
-         endif
-
-! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
-         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)*H(n)
-      enddo 
-      
-! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
-      call VectDGradMuMass
-     &  (
-     &  RW, ED, A, PsiH, Hk, DHkDt, nbPsiH, Cj, dgradmuk, nbQuad, 
-     &  weight, jac, buildMat, diff, elMat, err
-     &  )
-
-      err = OK()
-      return
-      end subroutine VectGradMuMass      
-!======================================================================!
-!                                                                      !
-!======================================================================!
-      subroutine VectDMassH
-     &  (
-     &  RW, ED, A, PsiH, nbPsiH, DHkDt, dmuk, nbQuad, weight, jac, 
-     &  buildMat, diff, elMat, err
-     &  )
-      implicit none 
-! ARGUMENT(S)
-      type(MX3DResiduWorkspace), intent(inout)        :: RW
-      type(ElementData), intent(in)                   :: ED
-      double precision, intent(in)                    :: A
-      double precision, dimension(:,:,:), intent(in)  :: PsiH
-      integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:,:), intent(in)    :: DHkDt
-      double precision, dimension(:,:,:,:), intent(in):: dmuk
-      integer, intent(in)                             :: nbQuad
-      double precision, dimension(:), intent(in)      :: weight
-      double precision, intent(in)                    :: jac
-      logical, intent(in)                             :: buildMat
-      logical, intent(in)                             :: diff
-      double precision, dimension(:,:), intent(inout) :: elMat
-      integer, intent(out)                            :: err 
-
-! VARIABLE(S)
-      integer                                   :: i            = 0
-      integer                                   :: k            = 0
-      integer                                   :: n            = 0
-
-      double precision                          :: norm
-
-! VERIFICATION
-      if((.not. buildMat) .or. (.not. diff))then
-         err = OK()
-         return
-      endif
-
-! VERIFICATION DE DMUK
-      norm = MAXVAL(ABS(dmuk(1:nbPsiH,1:3,1:3,1:nbQuad)))
-
-      if(norm == 0.0d0)then 
-         err = OK()
-         return
-      endif 
-
-! CONSTRUCTION DU TERME ADDITIONNEL POUR LA DERIVEE DU TERME VISQUEUX
-      do n = 1, nbPsiH
-         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
-
-! INTEGRATION
-         do k = 1, nbQuad
-            RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) 
-     &                       + ((dmuk(n,1,1,k)*DHkDt(1,k) + 
-     &                           dmuk(n,1,2,k)*DHkDt(2,k) + 
-     &                           dmuk(n,1,3,k)*DHkDt(3,k))
-     &                          *PsiH(1:nbPsiH,1,k)
-     &
-     &                       +  (dmuk(n,2,1,k)*DHkDt(1,k) + 
-     &                           dmuk(n,2,2,k)*DHkDt(2,k) + 
-     &                           dmuk(n,2,3,k)*DHkDt(3,k))
-     &                          *PsiH(1:nbPsiH,2,k)
-     &
-     &                       +  (dmuk(n,3,1,k)*DHkDt(1,k) + 
-     &                           dmuk(n,3,2,k)*DHkDt(2,k) + 
-     &                           dmuk(n,3,3,k)*DHkDt(3,k))
-     &                          *PsiH(1:nbPsiH,3,k))*weight(k)
-         enddo
-         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
-
-! AJOUT A LA MATRICE ELEMENTAIRE
-         elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + RW%RESIDU(1:nbPsiH)
-      enddo
-
-      err = OK()
-      return
-      end subroutine VectDMassH
-!======================================================================!
-!                                                                      !
-!======================================================================!
-      subroutine VectDGradMuMass
-     &  (
-     &  RW, ED, A, PsiH, Hk, DHkDt, nbPsiH, Cj, dgradmuk, nbQuad, 
-     &  weight, jac, buildMat, diff, elMat, err
-     &  )
-      implicit none 
-! ARGUMENT(S)
-      type(MX3DResiduWorkspace), intent(inout)        :: RW
-      type(ElementData), intent(in)                   :: ED
-      double precision, intent(in)                    :: A
-      double precision, dimension(:,:,:), intent(in)  :: PsiH
-      integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:,:), intent(in)    :: Hk
-      double precision, dimension(:,:), intent(in)    :: DHkDt      
-      double precision, intent(in)                    :: Cj
-      double precision, dimension(:,:,:,:,:)          :: dgradmuk
-      integer, intent(in)                             :: nbQuad
-      double precision, dimension(:), intent(in)      :: weight
-      double precision, intent(in)                    :: jac
-      logical, intent(in)                             :: buildMat
-      logical, intent(in)                             :: diff
-      double precision, dimension(:,:), intent(inout) :: elMat
-      integer, intent(out)                            :: err 
-
-! VARIABLE(S)
-      integer                                   :: i            = 0
-      integer                                   :: k            = 0
-      integer                                   :: n            = 0
-      double precision, dimension(3,3)          :: dmukdt 
-      double precision                          :: norm 
-      
-! VERIFICATION DE DMUK
-      norm = MAXVAL(ABS(dgradmuk(1:3,1:nbPsiH,1:3,1:3,1:nbQuad)))
-
-      if(norm == 0.0d0)then 
-         err = OK()
-         return
-      endif       
-
-! CONSTRUCTION DU TERME DE MASSE
-      do n = 1, nbPsiH
-         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
-
-         do k = 1, nbQuad
-            dmukdt = dgradmuk(1,n,1:3,1:3,k)*DHkDt(1,k)
-     &             + dgradmuk(2,n,1:3,1:3,k)*DHkDt(2,k)
-     &             + dgradmuk(3,n,1:3,1:3,k)*DHkDt(3,k)
-         
-            RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) 
-     &                       + ((dmukdt(1,1)*Hk(1,k) + 
-     &                           dmukdt(1,2)*Hk(2,k) + 
-     &                           dmukdt(1,3)*Hk(3,k))
-     &                          *PsiH(1:nbPsiH,1,k)
-     &
-     &                       +  (dmukdt(2,1)*Hk(1,k) + 
-     &                           dmukdt(2,2)*Hk(2,k) + 
-     &                           dmukdt(2,3)*Hk(3,k))
-     &                          *PsiH(1:nbPsiH,2,k)
-     &
-     &                       +  (dmukdt(3,1)*Hk(1,k) + 
-     &                           dmukdt(3,2)*Hk(2,k) + 
-     &                           dmukdt(3,3)*Hk(3,k))
-     &                          *PsiH(1:nbPsiH,3,k))*weight(k)
-         enddo 
-         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
-
-! AJOUT A LA MATRICE ELEMENTAIRE
-         if(buildMat)then
-            elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + RW%RESIDU(1:nbPsiH)
-         endif
-
-      enddo 
-      
-      err = OK()
-      return
-      end subroutine VectDGradMuMass    
-!======================================================================!
-!                                                                      !
-!======================================================================!
-      subroutine VectRegularizedH
-     &  (
-     &  RW, ED, H, PsiH, nbPsiH, eps, nbQuad, weight, jac, buildMat, 
-     &  diff, elMat, elRHS, err
-     &  )
-      implicit none 
-! ARGUMENT(S)
-      type(MX3DResiduWorkspace), intent(inout)        :: RW
-      type(ElementData), intent(in)                   :: ED
-      double precision, dimension(:), intent(in)      :: H
-      double precision, dimension(:,:,:), intent(in)  :: PsiH
-      integer, intent(in)                             :: nbPsiH
-      double precision, intent(in)                    :: eps
-      integer, intent(in)                             :: nbQuad
-      double precision, dimension(:), intent(in)      :: weight
-      double precision, intent(in)                    :: jac
-      logical, intent(in)                             :: buildMat
-      logical, intent(in)                             :: diff
-      double precision, dimension(:,:), intent(inout) :: elMat
-      double precision, dimension(:), intent(inout)   :: elRHS
-      integer, intent(out)                            :: err 
-
-! VARIABLE(S)
-      integer                                   :: i            = 0
-      integer                                   :: k            = 0
-      integer                                   :: n            = 0
-
-! INITIALISATION
-! CONSTRUCTION DU TERME DE STABILILISATION
-      do n = 1, nbPsiH
-         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
-
-         do k = 1, nbQuad
-            RW%RESIDU(1:nbPsiH) =
-     &      RW%RESIDU(1:nbPsiH) +
-     &      (PsiH(n,1,k)*PsiH(1:nbPsiH,1,k)
-     &      +PsiH(n,2,k)*PsiH(1:nbPsiH,2,k)
-     &      +PsiH(n,3,k)*PsiH(1:nbPsiH,3,k))
-     &      *weight(k)
-         enddo 
-         RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH)*ABS(jac)*eps
-
-! AJOUT A LA MATRICE ELEMENTAIRE
-         if(buildMat)then
-            elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + RW%RESIDU(1:nbPsiH)
-         endif
-
-! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
-!          elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)*H(n)
-      enddo 
-      
-      err = OK()
-      return
-      end subroutine VectRegularizedH 
-!======================================================================!
-!                                                                      !
-!======================================================================!
-      subroutine VectMixedH
-     &  (
-     &  RW, ED, A, H, PsiH, Hk, nbPsiH, L, GradPhiL, nbPhiL, muk, dmuk, 
+     &  RW, ED, A, PsiH, nbPsiH, Cj, Hk, muk, dmuk, dYk, dBkdt,
      &  nbQuad, weight, jac, buildMat, diff, elMat, elRHS, err
      &  )
       implicit none 
@@ -478,15 +102,14 @@
       type(MX3DResiduWorkspace), intent(inout)        :: RW
       type(ElementData), intent(in)                   :: ED
       double precision, intent(in)                    :: A
-      double precision, dimension(:), intent(in)      :: H
       double precision, dimension(:,:,:), intent(in)  :: PsiH
-      double precision, dimension(:,:), intent(in)    :: Hk
-      integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:), intent(in)      :: L
-      double precision, dimension(:,:,:), intent(in)  :: GradPhiL
-      integer, intent(in)                             :: nbPhiL
+      integer, intent(in)                             :: nbPsiH    
+      double precision, intent(in)                    :: Cj
+      double precision, dimension(:,:), intent(in)    :: Hk 
       double precision, dimension(:,:,:), intent(in)  :: muk
       double precision, dimension(:,:,:,:), intent(in):: dmuk
+      double precision, dimension(:,:,:), intent(in)  :: dYk
+      double precision, dimension(:,:), intent(in)    :: dBkdt
       integer, intent(in)                             :: nbQuad
       double precision, dimension(:), intent(in)      :: weight
       double precision, intent(in)                    :: jac
@@ -497,168 +120,154 @@
       integer, intent(out)                            :: err 
 
 ! VARIABLE(S)
-      integer                                   :: m            = 0
+      integer                                   :: i            = 0
       integer                                   :: k            = 0
       integer                                   :: n            = 0
-      integer                                   :: FINDEX       = 0
-      integer                                   :: LINDEX       = 0
-      integer                                   :: CINDEX       = 0
-      integer                                   :: LOffset      = 0
-      double precision                          :: norm
 
-
-! INITIALISATION
-      LOffset = getElVarOffset(ED,'L',err)    
-      
-! ASSERTION : MU EST UN OPERATEUR DE KER(DIV) DANS  KER(DIV)
-
-! INITIALISATION
-! CONSTRUCTION DU TERME DE STABILILISATION
-      do n = 1, nbPhiL
+! CONSTRUCTION DU TERME DE MASSE
+      do n = 1, nbPsiH
          call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
+
          do k = 1, nbQuad
-            RW%RESIDU(1:nbPsiH) =
-     &      RW%RESIDU(1:nbPsiH) +
-     &      (GradPhiL(n,1,k)*(muk(1,1,k)*PsiH(1:nbPsiH,1,k) + 
-     &                        muk(1,2,k)*PsiH(1:nbPsiH,2,k) + 
-     &                        muk(1,3,k)*PsiH(1:nbPsiH,3,k))
+            RW%RESIDU(1:nbPsiH) =  RW%RESIDU(1:nbPsiH) + (
      &
-     &     + GradPhiL(n,2,k)*(muk(2,1,k)*PsiH(1:nbPsiH,1,k) + 
-     &                        muk(2,2,k)*PsiH(1:nbPsiH,2,k) + 
-     &                        muk(2,3,k)*PsiH(1:nbPsiH,3,k))
+     &      (muk(1,1,k)*PsiH(n,1,k) + 
+     &       muk(1,2,k)*PsiH(n,2,k) + 
+     &       muk(1,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,1,k)   
      &
-     &     + GradPhiL(n,3,k)*(muk(3,1,k)*PsiH(1:nbPsiH,1,k) + 
-     &                        muk(3,2,k)*PsiH(1:nbPsiH,2,k) + 
-     &                        muk(3,3,k)*PsiH(1:nbPsiH,3,k)))*weight(k)
-         enddo 
-!          do k = 1, nbQuad
-!             RW%RESIDU(1:nbPsiH) =
-!      &      RW%RESIDU(1:nbPsiH) +
-!      &      (GradPhiL(n,1,k)*PsiH(1:nbPsiH,1,k)
-!      &     + GradPhiL(n,2,k)*PsiH(1:nbPsiH,2,k)
-!      &     + GradPhiL(n,3,k)*PsiH(1:nbPsiH,3,k))*weight(k)
-!          enddo 
+     &    + (muk(2,1,k)*PsiH(n,1,k) + 
+     &       muk(2,2,k)*PsiH(n,2,k) + 
+     &       muk(2,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,2,k)     
+     &
+     &    + (muk(3,1,k)*PsiH(n,1,k) + 
+     &       muk(3,2,k)*PsiH(n,2,k) + 
+     &       muk(3,3,k)*PsiH(n,3,k))*PsiH(1:nbPsiH,3,k)
+     &
+     &      )*weight(k)
+         enddo
+
          RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
-         
-         CINDEX = LOffset + n
-         FINDEX = 1
-         LINDEX = nbPsiH
+! AJOUT A LA MATRICE ELEMENTAIRE
+         if(buildMat)then
+            elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n)
+     &                        + Cj*RW%RESIDU(1:nbPsiH)
+         endif
 
-         if(buildMat) then
-            elMat(FINDEX:LINDEX,CINDEX) = elMat(FINDEX:LINDEX,CINDEX)
-     &                                  + RW%RESIDU(1:nbPsiH)
-! SYMETRIE
-            elMat(CINDEX,FINDEX:LINDEX) = elMat(CINDEX,FINDEX:LINDEX) 
-     &                                  + RW%RESIDU(1:nbPsiH)
-         endif 
+      enddo
 
-         elRHS(FINDEX:LINDEX) = elRHS(FINDEX:LINDEX) 
-     &                        - RW%RESIDU(1:nbPsiH)*L(n)
-! SYMETRIE
-         do m = 1, nbPsiH
-            elRHS(CINDEX) = elRHS(CINDEX) - RW%RESIDU(m)*H(m)
+! CONSTRUCTION DU TERME SOURCE
+      do n = 1, nbPsiH
+         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
+
+         do k = 1, nbQuad
+            RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) + (
+     &          
+     &      dBkdt(1,k)*PsiH(1:nbPsiH,1,k)   
+     &    + dBkdt(2,k)*PsiH(1:nbPsiH,2,k)
+     &    + dBkdt(3,k)*PsiH(1:nbPsiH,3,k)
+     &
+     &      )*weight(k) 
          enddo
-      enddo 
-      
-! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
-      call VectDMixedH
-     &  (
-     &  RW, ED, A, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, 
-     &  weight, jac, buildMat, diff, elMat, err
-     &  )
-      
+
+         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
+
+! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
+         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)
+
+      enddo
+
       err = OK()
+      
+! TERMES SUPPLEMENTAIRES POUR LA DERIVEE DE GATEAU
+      if( buildMat .and. diff )then
+         call VectDMassH
+     &      (
+     &      RW, ED, A, PsiH, nbPsiH, Cj, Hk, dmuk, dYk, 
+     &      nbQuad, weight, jac, elMat, err
+     &      )
+      endif
+
       return
-      end subroutine VectMixedH 
+      end subroutine VectMassH
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine VectDMixedH
+      subroutine VectDMassH
      &  (
-     &  RW, ED, A, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, 
-     &  weight, jac, buildMat, diff, elMat, err
+     &  RW, ED, A, PsiH, nbPsiH, Cj, Hk, dmuk, dYk,
+     &  nbQuad, weight, jac, elMat, err
      &  )
       implicit none 
 ! ARGUMENT(S)
       type(MX3DResiduWorkspace), intent(inout)        :: RW
       type(ElementData), intent(in)                   :: ED
       double precision, intent(in)                    :: A
-      double precision, dimension(:,:), intent(in)    :: Hk
-      integer, intent(in)                             :: nbPsiH
-      double precision, dimension(:), intent(in)      :: L
-      double precision, dimension(:,:,:), intent(in)  :: GradPhiL
-      integer, intent(in)                             :: nbPhiL
+      double precision, dimension(:,:,:), intent(in)  :: PsiH
+      integer, intent(in)                             :: nbPsiH 
+      double precision, intent(in)                    :: Cj
+      double precision, dimension(:,:), intent(in)    :: Hk    
       double precision, dimension(:,:,:,:), intent(in):: dmuk
+      double precision, dimension(:,:,:)              :: dYk
       integer, intent(in)                             :: nbQuad
       double precision, dimension(:), intent(in)      :: weight
       double precision, intent(in)                    :: jac
-      logical, intent(in)                             :: buildMat
-      logical, intent(in)                             :: diff
       double precision, dimension(:,:), intent(inout) :: elMat
       integer, intent(out)                            :: err 
 
 ! VARIABLE(S)
-      integer                                   :: m            = 0
+      integer                                   :: i            = 0
       integer                                   :: k            = 0
       integer                                   :: n            = 0
-      integer                                   :: FINDEX       = 0
-      integer                                   :: LINDEX       = 0
-      integer                                   :: CINDEX       = 0
-      integer                                   :: LOffset      = 0
-      double precision                          :: norm
+      double precision, dimension(3,3)          :: dmuHk 
+      double precision                          :: norm 
+      
 
-! VERIFICATION
-      if((.not. buildMat) .or. (.not. diff))then
-         err = OK()
-         return
-      endif
-
-! VERIFICATION DE DMUK
-      norm = MAXVAL(ABS(dmuk(1:nbPsiH,1:3,1:3,1:nbQuad)))
+! VERIFICATION DE GRADMUK
+      norm = MAXVAL(ABS(dmuk(1:3,1:3,1:3,1:nbQuad)))
 
       if(norm == 0.0d0)then 
          err = OK()
          return
-      endif 
-      
-! INITIALISATION
-      LOffset = getElVarOffset(ED,'L',err)      
+      endif       
 
-! INITIALISATION
-! CONSTRUCTION DU TERME DE STABILILISATION
-      do n = 1, nbPhiL
+! ! CONSTRUCTION DU TERME ADDITIONNEL POUR LE GRADIENT DE D'INDUCTION
+      do n = 1, nbPsiH
          call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
 
          do k = 1, nbQuad
-            RW%RESIDU(1:nbPsiH) =
-     &      RW%RESIDU(1:nbPsiH) +
-     &      (GradPhiL(n,1,k)*(dmuk(1:nbPsiH,1,1,k)*Hk(1,k) + 
-     &                        dmuk(1:nbPsiH,1,2,k)*Hk(2,k) + 
-     &                        dmuk(1:nbPsiH,1,3,k)*Hk(3,k))
+            dmuHk = dmuk(1,1:3,1:3,k)*Hk(1,k)
+     &            + dmuk(2,1:3,1:3,k)*Hk(2,k)
+     &            + dmuk(3,1:3,1:3,k)*Hk(3,k)
+         
+            RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) + (
+     &          
+     &      ((dmuHk(1,1)+dYk(1,1,k))*PsiH(n,1,k) + 
+     &       (dmuHk(1,2)+dYk(1,2,k))*PsiH(n,2,k) + 
+     &       (dmuHk(1,3)+dYk(1,3,k))*PsiH(n,3,k))*PsiH(1:nbPsiH,1,k)   
      &
-     &     + GradPhiL(n,2,k)*(dmuk(1:nbPsiH,2,1,k)*Hk(1,k) + 
-     &                        dmuk(1:nbPsiH,2,2,k)*Hk(2,k) + 
-     &                        dmuk(1:nbPsiH,2,3,k)*Hk(3,k))
+     &    + ((dmuHk(2,1)+dYk(2,1,k))*PsiH(n,1,k) + 
+     &       (dmuHk(2,2)+dYk(2,2,k))*PsiH(n,2,k) + 
+     &       (dmuHk(2,3)+dYk(2,3,k))*PsiH(n,3,k))*PsiH(1:nbPsiH,2,k)  
      &
-     &     + GradPhiL(n,3,k)*(dmuk(1:nbPsiH,3,1,k)*Hk(1,k) + 
-     &                        dmuk(1:nbPsiH,3,2,k)*Hk(2,k) + 
-     &                        dmuk(1:nbPsiH,3,3,k)*Hk(3,k)))*weight(k)
-         enddo 
+     &    + ((dmuHk(3,1)+dYk(3,1,k))*PsiH(n,1,k) + 
+     &       (dmuHk(3,2)+dYk(3,2,k))*PsiH(n,2,k) + 
+     &       (dmuHk(3,3)+dYk(3,3,k))*PsiH(n,3,k))*PsiH(1:nbPsiH,3,k)
+     &
+     &      )*weight(k)
+         enddo
+
          RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
-         
-         CINDEX = LOffset + n
-         FINDEX = 1
-         LINDEX = nbPsiH
+! AJOUT A LA MATRICE ELEMENTAIRE
+         elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + Cj*RW%RESIDU(1:nbPsiH)
 
-         elMat(CINDEX,FINDEX:LINDEX) = elMat(CINDEX,FINDEX:LINDEX) 
-     &                               + RW%RESIDU(1:nbPsiH)
       enddo 
-      
+
       err = OK()
+
       return
-      end subroutine VectDMixedH 
+      end subroutine VectDMassH
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -712,6 +321,7 @@
      &        rhok(3,3,k)*CurlPsiH(n,3,k))*CurlPsiH(1:nbPsiH,3,k))
      &      *weight(k)
          enddo 
+
          RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
 ! AJOUT A LA MATRICE ELEMENTAIRE
@@ -724,13 +334,16 @@
       enddo 
       
 ! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
-      call VectDCurlCurlH
-     &  (
-     &  RW, ED, A, CurlPsiH, CurlHk, nbPsiH, drhok, nbQuad, weight, 
-     &  jac, buildMat, diff, elMat, elRHS, err
-     &  )
+      if( buildMat .and. diff )then
+         call VectDCurlCurlH
+     &      (
+     &      RW, ED, A, CurlPsiH, CurlHk, nbPsiH, drhok, nbQuad, weight, 
+     &      jac, buildMat, diff, elMat, elRHS, err
+     &      )
+      endif
 
       err = OK()
+
       return
       end subroutine VectCurlCurlH
 !======================================================================!
@@ -763,16 +376,10 @@
       integer                                   :: i            = 0
       integer                                   :: k            = 0
       integer                                   :: n            = 0
-
       double precision                          :: norm
 
-! VERIFICATION
-      if((.not. buildMat) .or. (.not. diff))then
-         err = OK()
-         return
-      endif
 
-! VERIFICATION DE DMUK
+! VERIFICATION DE DRHOK
       norm = MAXVAL(ABS(drhok(1:nbPsiH,1:3,1:3,1:nbQuad)))
       
       if(norm == 0.0d0)then 
@@ -780,7 +387,7 @@
          return
       endif 
 
-! CONSTRUCTION DU TERME ADDITIONNEL POUR LA DERIVEE DU TERME VISQUEUX
+! CONSTRUCTION DU TERME ADDITIONNEL POUR LA DERIVEE DE RHO
       do n = 1, nbPsiH
          call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
 
@@ -809,7 +416,255 @@
 
       err = OK()
       return
-      end subroutine VectDCurlCurlH  
+      end subroutine VectDCurlCurlH
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine VectRegularizedH
+     &  (
+     &  RW, ED, H, PsiH, nbPsiH, eps, nbQuad, weight, jac, buildMat, 
+     &  diff, elMat, elRHS, err
+     &  )
+      implicit none 
+! ARGUMENT(S)
+      type(MX3DResiduWorkspace), intent(inout)        :: RW
+      type(ElementData), intent(in)                   :: ED
+      double precision, dimension(:), intent(in)      :: H
+      double precision, dimension(:,:,:), intent(in)  :: PsiH
+      integer, intent(in)                             :: nbPsiH
+      double precision, intent(in)                    :: eps
+      integer, intent(in)                             :: nbQuad
+      double precision, dimension(:), intent(in)      :: weight
+      double precision, intent(in)                    :: jac
+      logical, intent(in)                             :: buildMat
+      logical, intent(in)                             :: diff
+      double precision, dimension(:,:), intent(inout) :: elMat
+      double precision, dimension(:), intent(inout)   :: elRHS
+      integer, intent(out)                            :: err 
+
+! VARIABLE(S)
+      integer                                   :: i            = 0
+      integer                                   :: k            = 0
+      integer                                   :: n            = 0
+
+! INITIALISATION
+! CONSTRUCTION DU TERME DE STABILILISATION
+      do n = 1, nbPsiH
+         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
+
+         do k = 1, nbQuad
+            RW%RESIDU(1:nbPsiH) =
+     &      RW%RESIDU(1:nbPsiH) +
+     &      (PsiH(n,1,k)*PsiH(1:nbPsiH,1,k)
+     &      +PsiH(n,2,k)*PsiH(1:nbPsiH,2,k)
+     &      +PsiH(n,3,k)*PsiH(1:nbPsiH,3,k))
+     &      *weight(k)
+         enddo 
+         RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH)*ABS(jac)*eps
+
+! AJOUT A LA MATRICE ELEMENTAIRE
+         if(buildMat)then
+            elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + RW%RESIDU(1:nbPsiH)
+         endif
+
+      enddo 
+      
+      err = OK()
+      return
+      end subroutine VectRegularizedH 
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine VectMixedH
+     &  (
+     &  RW, ED, A, H, PsiH, Hk, nbPsiH, L, GradPhiL, nbPhiL, muk, dmuk, 
+     &  nbQuad, weight, jac, buildMat, diff, elMat, elRHS, err
+     &  )
+      implicit none 
+! ARGUMENT(S)
+      type(MX3DResiduWorkspace), intent(inout)        :: RW
+      type(ElementData), intent(in)                   :: ED
+      double precision, intent(in)                    :: A
+      double precision, dimension(:), intent(in)      :: H
+      double precision, dimension(:,:,:), intent(in)  :: PsiH
+      double precision, dimension(:,:), intent(in)    :: Hk
+      integer, intent(in)                             :: nbPsiH
+      double precision, dimension(:), intent(in)      :: L
+      double precision, dimension(:,:,:), intent(in)  :: GradPhiL
+      integer, intent(in)                             :: nbPhiL
+      double precision, dimension(:,:,:), intent(in)  :: muk
+      double precision, dimension(:,:,:,:), intent(in):: dmuk
+      integer, intent(in)                             :: nbQuad
+      double precision, dimension(:), intent(in)      :: weight
+      double precision, intent(in)                    :: jac
+      logical, intent(in)                             :: buildMat
+      logical, intent(in)                             :: diff
+      double precision, dimension(:,:), intent(inout) :: elMat
+      double precision, dimension(:), intent(inout)   :: elRHS
+      integer, intent(out)                            :: err 
+
+! VARIABLE(S)
+      integer                                   :: m            = 0
+      integer                                   :: k            = 0
+      integer                                   :: n            = 0
+      integer                                   :: FINDEX       = 0
+      integer                                   :: LINDEX       = 0
+      integer                                   :: CINDEX       = 0
+      integer                                   :: LOffset      = 0
+      double precision                          :: norm
+
+
+! INITIALISATION
+      LOffset = getElVarOffset(ED,'L',err)    
+      
+! ASSERTION : MU EST UN OPERATEUR DE KER(DIV) DANS KER(DIV)
+
+! INITIALISATION
+! CONSTRUCTION DU TERME DE STABILILISATION
+      do n = 1, nbPhiL
+         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
+         do k = 1, nbQuad
+            RW%RESIDU(1:nbPsiH) =
+     &      RW%RESIDU(1:nbPsiH) +
+     &      (GradPhiL(n,1,k)*(muk(1,1,k)*PsiH(1:nbPsiH,1,k) + 
+     &                        muk(1,2,k)*PsiH(1:nbPsiH,2,k) + 
+     &                        muk(1,3,k)*PsiH(1:nbPsiH,3,k))
+     &
+     &     + GradPhiL(n,2,k)*(muk(2,1,k)*PsiH(1:nbPsiH,1,k) + 
+     &                        muk(2,2,k)*PsiH(1:nbPsiH,2,k) + 
+     &                        muk(2,3,k)*PsiH(1:nbPsiH,3,k))
+     &
+     &     + GradPhiL(n,3,k)*(muk(3,1,k)*PsiH(1:nbPsiH,1,k) + 
+     &                        muk(3,2,k)*PsiH(1:nbPsiH,2,k) + 
+     &                        muk(3,3,k)*PsiH(1:nbPsiH,3,k)))*weight(k)
+         enddo 
+!          do k = 1, nbQuad
+!             RW%RESIDU(1:nbPsiH) =
+!      &      RW%RESIDU(1:nbPsiH) +
+!      &      (GradPhiL(n,1,k)*PsiH(1:nbPsiH,1,k)
+!      &     + GradPhiL(n,2,k)*PsiH(1:nbPsiH,2,k)
+!      &     + GradPhiL(n,3,k)*PsiH(1:nbPsiH,3,k))*weight(k)
+!          enddo 
+         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
+
+         
+         CINDEX = LOffset + n
+         FINDEX = 1
+         LINDEX = nbPsiH
+
+         if(buildMat) then
+            elMat(FINDEX:LINDEX,CINDEX) = elMat(FINDEX:LINDEX,CINDEX)
+     &                                  + RW%RESIDU(1:nbPsiH)
+! SYMETRIE
+            elMat(CINDEX,FINDEX:LINDEX) = elMat(CINDEX,FINDEX:LINDEX) 
+     &                                  + RW%RESIDU(1:nbPsiH)
+         endif 
+
+         elRHS(FINDEX:LINDEX) = elRHS(FINDEX:LINDEX) 
+     &                        - RW%RESIDU(1:nbPsiH)*L(n)
+! SYMETRIE
+         do m = 1, nbPsiH
+            elRHS(CINDEX) = elRHS(CINDEX) - RW%RESIDU(m)*H(m)
+         enddo
+      enddo 
+
+      err = OK()
+      
+! TERME SUPPLEMENTAIRE POUR LA DERIVEE DE GATEAU
+      if( buildMat .and. diff )then
+         call VectDMixedH
+     &      (
+     &      RW, ED, A, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, 
+     &      weight, jac, buildMat, diff, elMat, err
+     &      )
+      endif
+      
+      return
+      end subroutine VectMixedH 
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine VectDMixedH
+     &  (
+     &  RW, ED, A, Hk, nbPsiH, L, GradPhiL, nbPhiL, dmuk, nbQuad, 
+     &  weight, jac, buildMat, diff, elMat, err
+     &  )
+      implicit none 
+! ARGUMENT(S)
+      type(MX3DResiduWorkspace), intent(inout)        :: RW
+      type(ElementData), intent(in)                   :: ED
+      double precision, intent(in)                    :: A
+      double precision, dimension(:,:), intent(in)    :: Hk
+      integer, intent(in)                             :: nbPsiH
+      double precision, dimension(:), intent(in)      :: L
+      double precision, dimension(:,:,:), intent(in)  :: GradPhiL
+      integer, intent(in)                             :: nbPhiL
+      double precision, dimension(:,:,:,:), intent(in):: dmuk
+      integer, intent(in)                             :: nbQuad
+      double precision, dimension(:), intent(in)      :: weight
+      double precision, intent(in)                    :: jac
+      logical, intent(in)                             :: buildMat
+      logical, intent(in)                             :: diff
+      double precision, dimension(:,:), intent(inout) :: elMat
+      integer, intent(out)                            :: err 
+
+! VARIABLE(S)
+      integer                                   :: m            = 0
+      integer                                   :: k            = 0
+      integer                                   :: n            = 0
+      integer                                   :: FINDEX       = 0
+      integer                                   :: LINDEX       = 0
+      integer                                   :: CINDEX       = 0
+      integer                                   :: LOffset      = 0
+      double precision                          :: norm
+
+
+! VERIFICATION DE DMUK
+      norm = MAXVAL(ABS(dmuk(1:nbPsiH,1:3,1:3,1:nbQuad)))
+
+      if(norm == 0.0d0)then 
+         err = OK()
+         return
+      endif 
+      
+! INITIALISATION
+      LOffset = getElVarOffset(ED,'L',err)      
+
+! INITIALISATION
+! CONSTRUCTION DU TERME DE STABILILISATION
+      do n = 1, nbPhiL
+         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
+
+         do k = 1, nbQuad
+            RW%RESIDU(1:nbPsiH) =
+     &      RW%RESIDU(1:nbPsiH) +
+     &      (GradPhiL(n,1,k)*(dmuk(1:nbPsiH,1,1,k)*Hk(1,k) + 
+     &                        dmuk(1:nbPsiH,1,2,k)*Hk(2,k) + 
+     &                        dmuk(1:nbPsiH,1,3,k)*Hk(3,k))
+     &
+     &     + GradPhiL(n,2,k)*(dmuk(1:nbPsiH,2,1,k)*Hk(1,k) + 
+     &                        dmuk(1:nbPsiH,2,2,k)*Hk(2,k) + 
+     &                        dmuk(1:nbPsiH,2,3,k)*Hk(3,k))
+     &
+     &     + GradPhiL(n,3,k)*(dmuk(1:nbPsiH,3,1,k)*Hk(1,k) + 
+     &                        dmuk(1:nbPsiH,3,2,k)*Hk(2,k) + 
+     &                        dmuk(1:nbPsiH,3,3,k)*Hk(3,k)))*weight(k)
+         enddo 
+         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
+
+         
+         CINDEX = LOffset + n
+         FINDEX = 1
+         LINDEX = nbPsiH
+
+         elMat(CINDEX,FINDEX:LINDEX) = elMat(CINDEX,FINDEX:LINDEX) 
+     &                               + RW%RESIDU(1:nbPsiH)
+      enddo 
+      
+      err = OK()
+      
+      return
+      end subroutine VectDMixedH 
 !======================================================================!
 !                                                                      !
 !======================================================================!

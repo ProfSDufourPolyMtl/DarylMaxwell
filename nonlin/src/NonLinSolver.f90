@@ -1,3 +1,8 @@
+!======================================================================!
+! SOLVEUR NON LINEAIRE ET PROGRESSION TEMPORELLE
+! Roland Rivard, Maxime Tousignant, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
 #include "../../rules.inc"
       module NonLinSolverMod
 ! BRANCHEMENT AU(X) MODULE(S) NECESSAIRE(S)

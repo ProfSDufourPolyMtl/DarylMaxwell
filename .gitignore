@@ -57,3 +57,7 @@ vols
 # Fichiers de modification #
 ############################
 *~
+
+# Librairies #
+###########################
+dep/
