@@ -290,8 +290,113 @@
 !                  CHOIX DU MODELE POUR LES PROPRIETES                 !
 !                                                                      !
 !======================================================================!
+
+!======================================================================!
+! L'INDUCTION MAGNETIQUE REVERSIBLE                                    !
+!======================================================================!
+      subroutine MXFluxDensity( PD, material, e, n, Hk, Bk, err )
+      implicit none 
+! ARGUMENTS
+      type(MXPhysicsData), intent(inout)                 :: PD
+      integer, intent(in)                                :: material
+      integer, intent(in)                                :: e
+      integer, intent(in)                                :: n
+      double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(out)      :: Bk
+      integer, intent(out)                               :: err
+
+! VARIABLE(S)
+      integer                                      :: k
+      type(VectorPreisach),dimension(:),pointer    :: VP => NULL() 
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from = 'MXReversibility'
+
+! VERIFICATION
+      if(.not. PD%INITIALIZED)then
+         err = FAILURE()
+         message = 'Donnees physiques non initialisees'
+         call WriteErrMessage( err, from )
+         return
+      endif
+      
+      if(material > PD%nbMaterial)then 
+         err = DOMAIN_ERR()
+         call WriteErrMessage( err, from )
+         return
+      endif
+
+! EVALUATION DE L'INDUCTION
+! (PARTIE REVERSIBLE)   
+      select case(PD%mu(material)%PQType)
+
+! MU CONSTANT ISOTROPE      
+      case(MX_CONSTANT)
+         do k = 1, n
+            Bk(1:3,k) = PD%mu(material)%PQParam(1)*Hk(1:3,k)
+         enddo
+         err = OK()
+
+! MU CONSTANT ANISOTROPE
+      case(MX_ANISOTROPE)
+         do k = 1, n
+            Bk(1,k) = PD%mu(material)%PQParam(1)*Hk(1,k)
+            Bk(2,k) = PD%mu(material)%PQParam(2)*Hk(2,k)
+            Bk(3,k) = PD%mu(material)%PQParam(3)*Hk(3,k)
+         enddo
+         err = OK()
+
+! MU SUIVANT UNE TANGENTE HYPERBOLIQUE
+      case(MX_TANH)
+         do k = 1, n
+            call TanhB( PD%mu(material)%PQParam(1),
+     &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
+     &         Hk(1:3,k), Bk(1:3,k) )
+         enddo
+         err = OK()
+
+! MU SUIVANT UNE FONCTION ERREUR
+      case(MX_ERF)
+         do k = 1, n
+            call ErfB( PD%mu(material)%PQParam(1),
+     &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
+     &         Hk(1:3,k), Bk(1:3,k) )
+         enddo
+         err = OK()
+
+! MODELE DE PREISACH 3D
+      case(MX_PREISACH)
+
+   ! RECUPERATION DE L'HISTORIQUE
+         call getVectorPreisach( PD%HD, VP, e, err )
+
+   ! CALCUL DE LA PERMEABILITE
+         do k = 1, n
+            call PreisachB( VP(k), Hk(1:3,k), Bk(1:3,k), err )
+         enddo
+
+      case default
+         Bk(1:3,1:n) = 0.0d0
+         err = INVALID_ARG_ERR()
+         call WriteErrMessage( err, from )
+         return
+
+      end select
+
+! DISSOCIATION DU POINTEUR
+      nullify(VP)
+
+      return
+      end subroutine MXFluxDensity
+!======================================================================!
+!                                                                      !
+!======================================================================!
       subroutine MXPermeability( PD, material, e, n, Hk, muk, dmuk, 
-     &                           Yk, dYk, diff, err )
+     &                           diff, err )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
@@ -301,8 +406,6 @@
       double precision, dimension(:,:), intent(in)       :: Hk
       double precision, dimension(:,:,:), intent(out)    :: muk
       double precision, dimension(:,:,:,:), intent(out)  :: dmuk
-      double precision, dimension(:,:), intent(out)      :: Yk
-      double precision, dimension(:,:,:), intent(out)    :: dYk
       logical, intent(in)                                :: diff
       integer, intent(out)                               :: err
 
@@ -331,8 +434,8 @@
          return
       endif
 
-! B(H) = mu(H)*H + Y(H)
-! EVALUATION DE LA PERMEABILITE      
+! EVALUATION DE LA PERMEABILITE DIFFERENTIELLE
+! (PARTIE REVERSIBLE)   
       select case(PD%mu(material)%PQType)
 
 ! MU CONSTANT ISOTROPE      
@@ -341,7 +444,6 @@
             muk(1,1:3,k) = (/ PD%mu(material)%PQParam(1),0.0d0,0.0d0 /)
             muk(2,1:3,k) = (/ 0.0d0,PD%mu(material)%PQParam(1),0.0d0 /)
             muk(3,1:3,k) = (/ 0.0d0,0.0d0,PD%mu(material)%PQParam(1) /)
-            Yk(1:3,k) = 0.0d0
          enddo
          err = OK()
 
@@ -351,7 +453,6 @@
             muk(1,1:3,k) = (/ PD%mu(material)%PQParam(1),0.0d0,0.0d0 /)
             muk(2,1:3,k) = (/ 0.0d0,PD%mu(material)%PQParam(2),0.0d0 /)
             muk(3,1:3,k) = (/ 0.0d0,0.0d0,PD%mu(material)%PQParam(3) /)
-            Yk(1:3,k) = 0.0d0
          enddo
          err = OK()
 
@@ -361,7 +462,6 @@
             call TanhMu( PD%mu(material)%PQParam(1),
      &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
      &         Hk(1:3,k), muk(1:3,1:3,k) )
-            Yk(1:3,k) = 0.0d0
          enddo
          err = OK()
 
@@ -371,7 +471,6 @@
             call ErfMu( PD%mu(material)%PQParam(1),
      &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
      &         Hk(1:3,k), muk(1:3,1:3,k) )
-            Yk(1:3,k) = 0.0d0
          enddo
          err = OK()
 
@@ -383,21 +482,12 @@
 
    ! CALCUL DE LA PERMEABILITE
          do k = 1, n
-            call PreisachMu( VP(k), Hk(1:3,k), muk(1:3,1:3,k),
-     &         Yk(1:3,k), err )
+            call PreisachMu( VP(k), Hk(1:3,k), muk(1:3,1:3,k), err )
          enddo
-
-! EXEMPLE NEW MODEL
-!      case('NEWMODEL')
-!         do k = 1, n
-!            call NewModelMu( PD%mu(material)%PQParam, Hk(1:3,k),
-!      &         muk(1:3,1:3,k), Yk(1:3,k) )
-!         enddo
-!         err = OK()
 
       case default
          muk(1:3,1:3,1:n) = 0.0d0
-         Yk(1:3,1:n) = 0.0d0
+         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
          call WriteErrMessage( err, from )
          return
@@ -405,13 +495,11 @@
       end select
 
 ! CALCUL DES DERIVEES POUR LA METHODE DE NEWTON
-      if( diff .and. (err==0) )then
-         call MXDPermeability( PD, material, VP, n, Hk, dmuk, dYk, err )
+      if( (err==0) .and. diff )then
+         call MXDPermeability( PD, material, VP, n, Hk, dmuk, err )
 
       else
          dmuk(1:3,1:3,1:3,1:n) = 0.0d0
-         dYk(1:3,1:3,1:n) = 0.0d0
-
          err = OK()
 
       endif
@@ -424,8 +512,7 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXDPermeability( PD, material, VP, n, Hk, dmuk, dYk,
-     &                            err )
+      subroutine MXDPermeability( PD, material, VP, n, Hk, dmuk, err )
       implicit none 
 ! ARGUMENTS
       type(MXPhysicsData), intent(inout)                 :: PD
@@ -434,6 +521,180 @@
       integer, intent(in)                                :: n
       double precision, dimension(:,:), intent(in)       :: Hk
       double precision, dimension(:,:,:,:), intent(out)  :: dmuk
+      integer, intent(out)                               :: err
+      
+! VARIABLE(S)
+      integer                                      :: k
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from = 'MXDPermeability'
+
+! EVALUATION DU GRADIENT DE LA PERMEABILITE DIFFERENTIELLE
+! (PARTIE REVERSIBLE) 
+      select case(PD%mu(material)%PQType)
+
+! MU CONSTANT ISOTROPE
+      case(MX_CONSTANT)
+         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU CONSTANT ANISOTROPE
+      case(MX_ANISOTROPE)
+         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU SUIVANT UNE TANGENTE HYPERBOLIQUE
+      case(MX_TANH)
+         do k = 1, n
+            call DTanhMu( PD%mu(material)%PQParam(1),
+     &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
+     &         Hk(1:3,k), dmuk(1:3,1:3,1:3,k) )
+         enddo
+         err = OK()
+
+! MU SUIVANT UNE FONCTION ERREUR
+      case(MX_ERF)
+         do k = 1, n
+            call DErfMu( PD%mu(material)%PQParam(1),
+     &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
+     &         Hk(1:3,k), dmuk(1:3,1:3,1:3,k) )
+         enddo
+         err = OK()
+
+! MODELE DE PREISACH 3D
+      case(MX_PREISACH)
+         do k = 1, n
+            call DPreisachMu( VP(k), Hk(1:3,k), dmuk(1:3,1:3,1:3,k), 
+     &         err )
+         enddo
+
+      case default 
+         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
+
+         err  = INVALID_ARG_ERR()
+         call WriteErrMessage(err, 'DPermeability')
+         return
+
+      end select
+
+      return
+      end subroutine MXDPermeability
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine MXIrreversibility( PD, material, e, n, Hk, Yk, 
+     &                              dYk, diff, err )
+      implicit none 
+! ARGUMENTS
+      type(MXPhysicsData), intent(inout)                 :: PD
+      integer, intent(in)                                :: material
+      integer, intent(in)                                :: e
+      integer, intent(in)                                :: n
+      double precision, dimension(:,:), intent(in)       :: Hk
+      double precision, dimension(:,:), intent(out)      :: Yk
+      double precision, dimension(:,:,:), intent(out)    :: dYk
+      logical, intent(in)                                :: diff
+      integer, intent(out)                               :: err
+
+! VARIABLE(S)
+      integer                                      :: k
+      type(VectorPreisach),dimension(:),pointer    :: VP => NULL() 
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from = 'MXIrreversibility'
+
+! VERIFICATION
+      if(.not. PD%INITIALIZED)then
+         err = FAILURE()
+         message = 'Donnees physiques non initialisees'
+         call WriteErrMessage( err, from )
+         return
+      endif
+      
+      if(material > PD%nbMaterial)then 
+         err = DOMAIN_ERR()
+         call WriteErrMessage( err, from )
+         return
+      endif
+
+! EVALUATION DE L'INDUCTION
+! (PARTIE IRREVERSIBLE)     
+      select case(PD%mu(material)%PQType)
+
+! MU CONSTANT ISOTROPE      
+      case(MX_CONSTANT)
+         Yk(1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU CONSTANT ANISOTROPE
+      case(MX_ANISOTROPE)
+         Yk(1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU SUIVANT UNE TANGENTE HYPERBOLIQUE
+      case(MX_TANH)
+         Yk(1:3,1:n) = 0.0d0
+         err = OK()
+
+! MU SUIVANT UNE FONCTION ERREUR
+      case(MX_ERF)
+         Yk(1:3,1:n) = 0.0d0
+         err = OK()
+
+! MODELE DE PREISACH 3D
+      case(MX_PREISACH)
+
+   ! RECUPERATION DE L'HISTORIQUE
+         call getVectorPreisach( PD%HD, VP, e, err )
+
+   ! CALCUL DE LA PERMEABILITE
+         do k = 1, n
+            call PreisachY( VP(k), Hk(1:3,k), Yk(1:3,k), err )
+         enddo
+
+      case default
+         Yk(1:3,1:n) = 0.0d0
+         dYk(1:3,1:3,1:n) = 0.0d0
+         err = INVALID_ARG_ERR()
+         call WriteErrMessage( err, from )
+         return
+
+      end select
+
+! CALCUL DES DERIVEES POUR LA METHODE DE NEWTON
+      if( (err==0) .and. diff )then
+         call MXDIrreversibility( PD, material, VP, n, Hk, dYk, err )
+
+      else
+         dYk(1:3,1:3,1:n) = 0.0d0
+         err = OK()
+
+      endif
+
+! DISSOCIATION DU POINTEUR
+      nullify(VP)
+
+      return
+      end subroutine MXIrreversibility
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine MXDIrreversibility( PD, material, VP, n, Hk, dYk, err )
+      implicit none 
+! ARGUMENTS
+      type(MXPhysicsData), intent(inout)                 :: PD
+      integer, intent(in)                                :: material
+      type(VectorPreisach), dimension(:), intent(inout)  :: VP
+      integer, intent(in)                                :: n
+      double precision, dimension(:,:), intent(in)       :: Hk
       double precision, dimension(:,:,:), intent(out)    :: dYk
       integer, intent(out)                               :: err
       
@@ -447,62 +708,38 @@
 ! INITIALISATION
       from = 'MXDPermeability'
 
-! EVALUATION DE LA PERMEABILITE
+! EVALUATION DE LA PERMEABILITE DIFFERENTIELLE
+! (PARTIE IRREVERSIBLE)
       select case(PD%mu(material)%PQType)
 
 ! MU CONSTANT ISOTROPE
       case(MX_CONSTANT)
-         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
          dYk(1:3,1:3,1:n) = 0.0d0
-
          err = OK()
 
 ! MU CONSTANT ANISOTROPE
       case(MX_ANISOTROPE)
-         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
          dYk(1:3,1:3,1:n) = 0.0d0
-
          err = OK()
 
 ! MU SUIVANT UNE TANGENTE HYPERBOLIQUE
       case(MX_TANH)
-         do k = 1, n
-            call DTanhMu( PD%mu(material)%PQParam(1),
-     &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
-     &         Hk(1:3,k), dmuk(1:3,1:3,1:3,k) )
-            dYk(1:3,1:3,k) = 0.0d0
-         enddo
+         dYk(1:3,1:3,1:n) = 0.0d0
          err = OK()
 
 ! MU SUIVANT UNE FONCTION ERREUR
       case(MX_ERF)
-         do k = 1, n
-            call DErfMu( PD%mu(material)%PQParam(1),
-     &         PD%mu(material)%PQParam(2), PD%mu(material)%PQParam(3),
-     &         Hk(1:3,k), dmuk(1:3,1:3,1:3,k) )
-            dYk(1:3,1:3,k) = 0.0d0
-         enddo
+         dYk(1:3,1:3,1:n) = 0.0d0
          err = OK()
 
 ! MODELE DE PREISACH 3D
       case(MX_PREISACH)
          do k = 1, n
-            call DPreisachMu( VP(k), Hk(1:3,k),
-     &         dmuk(1:3,1:3,1:3,k), dYk(1:3,1:3,k), err )
+            call DPreisachY( VP(k), Hk(1:3,k), dYk(1:3,1:3,k), err )
          enddo
 
-! EXEMPLE NEW MODEL
-!       case('NEWMODEL')
-!          do k = 1, n
-!             call DNewModelMu( PD%mu(material)%PQParam, Hk(1:3,k), 
-!      &         dmuk(1:3,1:3,1:3,k), dYk(1:3,1:3,k) )
-!          enddo
-!          err = OK()
-
       case default 
-         dmuk(1:3,1:3,1:3,1:n) = 0.0d0
          dYk(1:3,1:3,1:n) = 0.0d0
-
          err  = INVALID_ARG_ERR()
          call WriteErrMessage(err, 'DPermeability')
          return
@@ -510,55 +747,29 @@
       end select
 
       return
-      end subroutine MXDPermeability
+      end subroutine MXDIrreversibility
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXFluxDensity( n, Hk, muk, Yk, Bk, err )
-      implicit none 
-! ARGUMENTS
-      integer, intent(in)                                :: n
-      double precision, dimension(:,:), intent(in)       :: Hk
-      double precision, dimension(:,:,:), intent(in)     :: muk
-      double precision, dimension(:,:), intent(in)       :: Yk
-      double precision, dimension(:,:), intent(out)      :: Bk
-      integer, intent(out)                               :: err
-      
-! VARIABLE(S)
-      integer                                      :: k
-
-! EVALUATION DE LA DENSITE DE FLUX MAGNETIQUE
-! B(H) = mu(H)*H + Y(H)
-      do k = 1, n
-         Bk(1,k) = muk(1,1,k)*Hk(1,k) + muk(1,2,k)*Hk(2,k) 
-     &           + muk(1,3,k)*Hk(3,k) + Yk(1,k)
-         Bk(2,k) = muk(2,1,k)*Hk(1,k) + muk(2,2,k)*Hk(2,k) 
-     &           + muk(2,3,k)*Hk(3,k) + Yk(2,k)
-         Bk(3,k) = muk(3,1,k)*Hk(1,k) + muk(3,2,k)*Hk(2,k) 
-     &           + muk(3,3,k)*Hk(3,k) + Yk(3,k)
-      enddo
-
-      err = OK()
-
-      return
-      end subroutine MXFluxDensity 
-!======================================================================!
-!                                                                      !
-!======================================================================!
-      subroutine MXResistivity( PD, material, n, Hk, Jk, rhok, err )       ! IMPLEMENTER AVEC B EN ENTREE
-      implicit none                                                        ! ET AVEC DERIVEE ANALYTIQUE
-! ARGUMENTS                                                                ! INCLURE LE CALL DE MXDResistivity
-      type(MXPhysicsData), intent(inout)                 :: PD             ! METTRE LES FONCTIONS DANS RhoNonLin.mat
+      subroutine MXResistivity( PD, material, m, n, HVI, Hk, Jk, rhok,
+     &                          drhok, diff, err )                         ! IMPLEMENTER AVEC B EN ENTREE
+      implicit none                                                        ! AVEC DERIVEE ANALYTIQUE?
+! ARGUMENTS                                                                ! METTRE LES FONCTIONS DANS RhoNonLin.mat
+      type(MXPhysicsData), intent(inout)                 :: PD
       integer, intent(in)                                :: material
+      integer, intent(in)                                :: m
       integer, intent(in)                                :: n
+      type(VectInterp), intent(in)                       :: HVI
       double precision, dimension(:,:), intent(in)       :: Hk
       double precision, dimension(:,:), intent(in)       :: Jk
       double precision, dimension(:,:,:), intent(out)    :: rhok
+      double precision, dimension(:,:,:,:), intent(out)  :: drhok
+      logical, intent(in)                                :: diff
       integer, intent(out)                               :: err
 
 ! VARIABLE(S)
       integer                                            :: k
-      double precision                                   :: Jc
+      double precision                                   :: Jc = 0.0d0
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -682,28 +893,30 @@
 
       case default
          rhok(1:3,1:3,1:n) = 0.0d0
+         drhok(1:m,1:3,1:3,1:n) = 0.0d0
          err = INVALID_ARG_ERR()
          call WriteErrMessage(err, 'Resistivity')
          return
 
       end select
 
-! ! CALCUL DES DERIVEES POUR LA METHODE DE NEWTON
-!       if( diff .and. (err==0) )then
-!          call MXDResistivity( PD, material, ... )
+! CALCUL DES DERIVEES POUR LA METHODE DE NEWTON
+      if( (err==0) .and. diff )then
+         call MXDResistivity( PD, material, m, n, HVI, Hk, Jk, Jc, 
+     &                        drhok, err )
 
-!       else
-!          drhok(1:3,1:3,1:3,1:n) = 0.0d0
-!          err = OK()
+      else
+         drhok(1:m,1:3,1:3,1:n) = 0.0d0
+         err = OK()
 
-!       endif
+      endif
 
       return
       end subroutine MXResistivity
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXDResistivity( PD, material, m, n, HVI, Hk, Jk,            ! A CHANGER
+      subroutine MXDResistivity( PD, material, m, n, HVI, Hk, Jk, Jc,
      &                           drhok, err )
       implicit none 
 ! ARGUMENTS
@@ -714,12 +927,12 @@
       type(VectInterp), intent(in)                       :: HVI
       double precision, dimension(:,:), intent(in)       :: Hk
       double precision, dimension(:,:), intent(in)       :: Jk
+      double precision, intent(in)                       :: Jc
       double precision, dimension(:,:,:,:), intent(out)  :: drhok
       integer, intent(out)                               :: err
       
 ! VARIABLE(S)
       integer                                            :: k
-      double precision                                   :: Jc
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then
@@ -750,7 +963,6 @@
 ! RHO SUIVANT UNE LOI DE PUISSANCE
       case(MX_POWERLAW)
          do k = 1, n
-            Jc = PD%rho(material)%PQParam(2)
             call DPowerLawRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -759,9 +971,6 @@
 ! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) POLYNOMIAL
       case(MX_POWERLAW_JCBPOLY)
          do k = 1, n
-            Jc = JCBPOLY( PD%rho(material)%PQParam(2),
-     &         PD%rho(material)%PQParam(4:8),
-     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
             call DPowerLawRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -770,9 +979,6 @@
 ! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) EXPONENTIEL
       case(MX_POWERLAW_JCBEXP)
          do k = 1, n
-            Jc = JCBEXP( PD%rho(material)%PQParam(2),
-     &         PD%rho(material)%PQParam(4), PD%rho(material)%PQParam(5),
-     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
             call DPowerLawRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -781,10 +987,6 @@
 ! RHO SUIVANT UNE LOI DE PUISSANCE AVEC JC(B) KIM ANDERSON GENERALISE
       case(MX_POWERLAW_JCBKIM)
          do k = 1, n
-            Jc = JCBKIM( PD%rho(material)%PQParam(2),
-     &         PD%rho(material)%PQParam(4), PD%rho(material)%PQParam(5),
-     &         PD%rho(material)%PQParam(6), 
-     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
             call DPowerLawRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -793,7 +995,6 @@
 ! RHO SUIVANT UNE LOI DE PERCOLATION
       case(MX_PERCOLATION)
          do k = 1, n
-            Jc = PD%rho(material)%PQParam(2)
             call DPercolationRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -802,9 +1003,6 @@
 ! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) POLYNOMIAL
       case(MX_PERCOLATION_JCBPOLY)
          do k = 1, n
-            Jc = JCBPOLY( PD%rho(material)%PQParam(2),
-     &         PD%rho(material)%PQParam(5:9),
-     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
             call DPercolationRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -813,9 +1011,6 @@
 ! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) EXPONENTIEL
       case(MX_PERCOLATION_JCBEXP)
          do k = 1, n
-            Jc = JCBEXP( PD%rho(material)%PQParam(2),
-     &         PD%rho(material)%PQParam(5), PD%rho(material)%PQParam(6),
-     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
             call DPercolationRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -824,10 +1019,6 @@
 ! RHO SUIVANT UNE LOI DE PERCOLATION AVEC JC(B) KIM ANDERSON GENERALISE
       case(MX_PERCOLATION_JCBKIM)
          do k = 1, n
-            Jc = JCBKIM( PD%rho(material)%PQParam(2),
-     &         PD%rho(material)%PQParam(5), PD%rho(material)%PQParam(6),
-     &         PD%rho(material)%PQParam(7), 
-     &         PD%mu(material)%PQParam(1), Hk(1:3,k) )
             call DPercolationRho(
      &         PD%rho(material)%PQParam, Jc, HVI, k, Jk(1:3,k),
      &         drhok(1:m,1:3,1:3,k), err )
@@ -1101,223 +1292,6 @@
       NORM2 = SQRT(V(1)*V(1) + V(2)*V(2) + V(3)*V(3))
       return 
       end function NORM2
-!======================================================================!
-! EXEMPLE D'UN NOUVEAU MODELE DE PERMEABILITE B(H) = mu(H)*H           !
-!======================================================================!
-!       subroutine NewModelMu( PQParam, Hk, muk, err )
-!       implicit none 
-! ! ARGUMENTS
-!       double precision, dimension(:), intent(in)      :: PQParam
-!       double precision, dimension(:), intent(in)      :: Hk
-!       double precision, dimension(:,:), intent(out)   :: muk
-!       integer, intent(out)                            :: err
-      
-! ! VARIABLE(S)
-!       double precision                          :: normH
-!       double precision                          :: mu
-!       double precision                          :: mu0
-!       double precision                          :: a
-!       double precision                          :: b 
-
-! ! INITIALISATION
-!       mu0 = PQParam(1)
-!       a   = PQParam(2)
-!       b   = PQParam(3)
-
-! ! CALCUL DE LA PERMEABILITE SUIVANT UNE LOI NORMALE
-!       mu = mu0*NEWMODEL(Hk(1:3), a, b )   
-!       muk(1,1:3) = (/ mu , 0.0d0 , 0.0d0 /)
-!       muk(2,1:3) = (/ 0.0d0 , mu , 0.0d0 /)
-!       muk(3,1:3) = (/ 0.0d0 , 0.0d0 , mu /) 
-
-!       err = OK()
-
-!       return
-!       end subroutine NewModelMu
-!======================================================================!
-!                                                                      !
-!======================================================================!
-!       subroutine DNewModelMu( PQParam, HVI, k, Hk, dmuk, err )
-!       implicit none 
-! ! ARGUMENTS
-!       double precision, dimension(:), intent(in)      :: PQParam
-!       type(VectInterp), intent(in)                    :: HVI
-!       integer, intent(in)                             :: k
-!       double precision, dimension(:), intent(in)      :: Hk
-!       double precision, dimension(:,:,:), intent(out) :: dmuk
-!       integer, intent(out)                            :: err
-
-! ! VARIABLE(S)
-!       integer                                   :: i
-!       integer                                   :: nbPhiH
-!       double precision                          :: invDu
-!       double precision, dimension(3)            :: HkdUn
-!       double precision                          :: normH
-!       double precision                          :: dmu
-!       double precision                          :: muM
-!       double precision                          :: muP
-!       double precision                          :: mu0
-!       double precision                          :: a
-!       double precision                          :: b 
-
-! ! INITIALISATION
-!       invDu = 0.5d0/CST_DU
-!       mu0   = PQParam(1)
-!       a     = PQParam(2)
-!       b     = PQParam(3)
-      
-! ! RECCUPERATION DU NB DE FONCTIONS D'INTERPOLATIONS
-!       nbPhiH = getNbVI(HVI)
-
-!       do i = 1, nbPhiH
-! ! ON SHIFT A DROITE DE dU 
-!          call ShiftBkVI( HVI, CST_DU, Hk(1:3), i, k, HkdUn(1:3), err )
-!          muP = mu0*NEWMODEL(HkdUn(1:3), a, b )   
-
-! ! ON SHIFT A GAUCHE DE dU 
-!          call ShiftBkVI( HVI,-CST_DU, Hk(1:3), i, k, HkdUn(1:3), err )
-!          muM = mu0*NEWMODEL(HkdUn(1:3), a, b )   
-
-! ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE           
-!          dmu = (muP - muM)*invDu  
-!          dmuk(i,1,1:3) = (/ dmu , 0.0d0 , 0.0d0 /)
-!          dmuk(i,2,1:3) = (/ 0.0d0 , dmu , 0.0d0 /)
-!          dmuk(i,3,1:3) = (/ 0.0d0 , 0.0d0 , dmu /)         
-!       enddo 
-
-!       return
-!       end subroutine DNewModelMu   
-!======================================================================!
-!                                                                      !
-!======================================================================!
-!       subroutine GradNewModelMu( PQParam, Hk, GradMuk, err )
-!       implicit none 
-! ! ARGUMENTS
-!       double precision, dimension(:), intent(in)         :: PQParam     
-!       double precision, dimension(:,:), intent(in)       :: Hk
-!       double precision, dimension(:,:,:,:), intent(out)  :: GradMuk
-!       integer, intent(out)                               :: err
-      
-! ! VARIABLE(S)
-!       double precision                          :: mu0
-!       double precision                          :: a
-!       double precision                          :: b 
-!       double precision, dimension(3)            :: GradMu
-
-! ! INITIALISATION
-!       mu0 = PQParam(1)
-!       a   = PQParam(2)
-!       b   = PQParam(3)
-      
-! ! CALCUL DE LA PERMEABILITE SUIVANT UNE LOI NORMALE
-!       GradMu = mu0*GRADNEWMODEL(Hk(1:3), a, b)
-         
-!       GradMuk(1:3,1,1) = GradMu    
-!       GradMuk(1:3,2,1) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!       GradMuk(1:3,3,1) = (/0.0d0  , 0.0d0  , 0.0d0  /)           
-     
-!       GradMuk(1:3,1,2) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!       GradMuk(1:3,2,2) = GradMu
-!       GradMuk(1:3,3,2) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-         
-!       GradMuk(1:3,1,3) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!       GradMuk(1:3,2,3) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!       GradMuk(1:3,3,3) = GradMu
-
-!       err = OK()
-
-!       return
-!       end subroutine GradNormalMu   
-!======================================================================!
-!                                                                      !
-!======================================================================!
-!       subroutine DGradNewModelMu( PQParam, HVI, k, Hk, DGradMuk, err )
-!       implicit none 
-! ! ARGUMENTS
-!       double precision, dimension(:), intent(in)         :: PQParam 
-!       type(VectInterp), intent(in)                       :: HVI
-!       integer, intent(in)                                :: k
-!       double precision, dimension(:), intent(in)         :: Hk
-!       double precision, dimension(:,:,:,:), intent(out)  :: DGradMuk
-!       integer, intent(out)                               :: err
-      
-
-! ! VARIABLE(S)
-!       integer                                   :: i 
-!       integer                                   :: nbPhiH
-!       double precision, dimension(3)            :: HkdUn
-!       double precision, dimension(3)            :: GradMuP
-!       double precision, dimension(3)            :: GradMuM
-!       double precision, dimension(3)            :: DGradMu
-!       double precision                          :: invDu
-!       double precision                          :: mu0
-!       double precision                          :: a
-!       double precision                          :: b 
-
-! ! INITIALISATION
-!       invDu = 0.5d0/CST_DU
-!       mu0   = PQParam(1)
-!       a     = PQParam(2)
-!       b     = PQParam(3)
-      
-! ! RECCUPERATION DU NB DE FONCTIONS D'INTERPOLATIONS
-!       nbPhiH = getNbVI(HVI)
-
-!       do i = 1, nbPhiH
-! ! ON SHIFT A DROITE DE dU 
-!          call ShiftBkVI( HVI, CST_DU, Hk(1:3), i, k, HkdUn(1:3), err )
-!          GradMuP = mu0*GRADNEWMODEL(HkdUn(1:3), a, b)
-
-! ! ON SHIFT A GAUCHE DE dU 
-!          call ShiftBkVI( HVI,-CST_DU, Hk(1:3), i, k, HkdUn(1:3), err )
-!          GradMuM = mu0*GRADNEWMODEL(HkdUn(1:3), a, b)
-
-! ! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE
-!          DGradMu = (GradMuP - GradMuM)*invDu
-         
-!          DGradMuk(1:3,i,1,1) = DGradMu
-!          DGradMuk(1:3,i,2,1) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!          DGradMuk(1:3,i,3,1) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-            
-!          DGradMuk(1:3,i,1,2) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!          DGradMuk(1:3,i,2,2) = DGradMu
-!          DGradMuk(1:3,i,3,2) = (/0.0d0  , 0.0d0  , 0.0d0  /)            
-            
-!          DGradMuk(1:3,i,1,3) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!          DGradMuk(1:3,i,2,3) = (/0.0d0  , 0.0d0  , 0.0d0  /)
-!          DGradMuk(1:3,i,3,3) = DGradMu
-!       enddo 
-
-!       return
-!       end subroutine DGradNewModelMu
-!======================================================================!
-!                                                                      !
-!======================================================================!
-!       subroutine NewModelB( PQParam, Hk, Bk, err )
-!       implicit none 
-! ! ARGUMENTS
-!       double precision, dimension(:), intent(in)      :: PQParam      
-!       double precision, dimension(:), intent(in)      :: Hk
-!       double precision, dimension(:), intent(out)     :: Bk
-!       integer, intent(out)                            :: err
-      
-! ! VARIABLE(S)
-!       double precision                          :: mu0
-!       double precision                          :: a 
-!       double precision                          :: b  
-
-! ! INITIALISATION
-!       mu0 = PQParam(1)
-!       a   = PQParam(2)
-!       b   = PQParam(3)
-
-! ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE SUIVANT UNE LOI NORMALE
-!       Bk(1:3) = = mu0*NEWMODEL(Hk(1:3), a, b )*HK(1:3)
-      
-!       err = OK()
-
-!       return
-!       end subroutine NewModelB   
 !======================================================================!
 !                                                                      !
 !======================================================================!

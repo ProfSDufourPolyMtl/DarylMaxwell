@@ -69,7 +69,7 @@
 ! ARGUMENT
       type(MX3DResiduWorkspace), intent(inout)  :: RW
       integer, intent(out)                      :: err
-      
+
 ! VERIFICATION 
       if(.not. RW%INITIALIZED)then 
          err = OK()
@@ -94,7 +94,7 @@
 !======================================================================!
       subroutine VectMassH
      &  (
-     &  RW, ED, A, PsiH, nbPsiH, Cj, Hk, muk, dmuk, dYk, dBkdt,
+     &  RW, ED, A, PsiH, nbPsiH, Cj, dHkdt, muk, dmuk, dYk, dBkdt,
      &  nbQuad, weight, jac, buildMat, diff, elMat, elRHS, err
      &  )
       implicit none 
@@ -105,7 +105,7 @@
       double precision, dimension(:,:,:), intent(in)  :: PsiH
       integer, intent(in)                             :: nbPsiH    
       double precision, intent(in)                    :: Cj
-      double precision, dimension(:,:), intent(in)    :: Hk 
+      double precision, dimension(:,:), intent(in)    :: dHkdt 
       double precision, dimension(:,:,:), intent(in)  :: muk
       double precision, dimension(:,:,:,:), intent(in):: dmuk
       double precision, dimension(:,:,:), intent(in)  :: dYk
@@ -117,7 +117,7 @@
       logical, intent(in)                             :: diff
       double precision, dimension(:,:), intent(inout) :: elMat
       double precision, dimension(:), intent(inout)   :: elRHS
-      integer, intent(out)                            :: err 
+      integer, intent(out)                            :: err
 
 ! VARIABLE(S)
       integer                                   :: i            = 0
@@ -157,25 +157,22 @@
       enddo
 
 ! CONSTRUCTION DU TERME SOURCE
-      do n = 1, nbPsiH
-         call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
+      call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
 
-         do k = 1, nbQuad
-            RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) + (
-     &          
-     &      dBkdt(1,k)*PsiH(1:nbPsiH,1,k)   
-     &    + dBkdt(2,k)*PsiH(1:nbPsiH,2,k)
-     &    + dBkdt(3,k)*PsiH(1:nbPsiH,3,k)
+      do k = 1, nbQuad
+         RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) + (
+     &       
+     &   dBkdt(1,k)*PsiH(1:nbPsiH,1,k)   
+     & + dBkdt(2,k)*PsiH(1:nbPsiH,2,k)
+     & + dBkdt(3,k)*PsiH(1:nbPsiH,3,k)
      &
-     &      )*weight(k) 
-         enddo
-
-         RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
-
-! AJOUT AU MEMBRE DE DROITE ELEMENTAIRE
-         elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)
-
+     &   )*weight(k) 
       enddo
+
+      RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
+
+! AJOUU MEMBRE DE DROITE ELEMENTAIRE
+      elRHS(1:nbPsiH) = elRHS(1:nbPsiH) - RW%RESIDU(1:nbPsiH)
 
       err = OK()
       
@@ -183,7 +180,7 @@
       if( buildMat .and. diff )then
          call VectDMassH
      &      (
-     &      RW, ED, A, PsiH, nbPsiH, Cj, Hk, dmuk, dYk, 
+     &      RW, ED, A, PsiH, nbPsiH, Cj, dHkdt, dmuk, dYk, 
      &      nbQuad, weight, jac, elMat, err
      &      )
       endif
@@ -195,7 +192,7 @@
 !======================================================================!
       subroutine VectDMassH
      &  (
-     &  RW, ED, A, PsiH, nbPsiH, Cj, Hk, dmuk, dYk,
+     &  RW, ED, A, PsiH, nbPsiH, Cj, dHkdt, dmuk, dYk,
      &  nbQuad, weight, jac, elMat, err
      &  )
       implicit none 
@@ -206,7 +203,7 @@
       double precision, dimension(:,:,:), intent(in)  :: PsiH
       integer, intent(in)                             :: nbPsiH 
       double precision, intent(in)                    :: Cj
-      double precision, dimension(:,:), intent(in)    :: Hk    
+      double precision, dimension(:,:), intent(in)    :: dHkdt    
       double precision, dimension(:,:,:,:), intent(in):: dmuk
       double precision, dimension(:,:,:)              :: dYk
       integer, intent(in)                             :: nbQuad
@@ -219,7 +216,7 @@
       integer                                   :: i            = 0
       integer                                   :: k            = 0
       integer                                   :: n            = 0
-      double precision, dimension(3,3)          :: dmuHk 
+      double precision, dimension(3,3,MAXQUAD)  :: dmukdt 
       double precision                          :: norm 
       
 
@@ -231,36 +228,41 @@
          return
       endif       
 
-! ! CONSTRUCTION DU TERME ADDITIONNEL POUR LE GRADIENT DE D'INDUCTION
+! CONSTRUCTION DU TERME ADDITIONNEL POUR LE GRADIENT DE D'INDUCTION  
+      do k = 1, nbQuad
+         dmukdt(1:3,1:3,k) = dmuk(1,1:3,1:3,k)*dHkdt(1,k)
+     &                     + dmuk(2,1:3,1:3,k)*dHkdt(2,k)
+     &                     + dmuk(3,1:3,1:3,k)*dHkdt(3,k)
+      enddo
+
       do n = 1, nbPsiH
          call DZEROS(nbPsiH, RW%RESIDU(1:nbPsiH))
 
          do k = 1, nbQuad
-            dmuHk = dmuk(1,1:3,1:3,k)*Hk(1,k)
-     &            + dmuk(2,1:3,1:3,k)*Hk(2,k)
-     &            + dmuk(3,1:3,1:3,k)*Hk(3,k)
-         
             RW%RESIDU(1:nbPsiH) = RW%RESIDU(1:nbPsiH) + (
-     &          
-     &      ((dmuHk(1,1)+dYk(1,1,k))*PsiH(n,1,k) + 
-     &       (dmuHk(1,2)+dYk(1,2,k))*PsiH(n,2,k) + 
-     &       (dmuHk(1,3)+dYk(1,3,k))*PsiH(n,3,k))*PsiH(1:nbPsiH,1,k)   
-     &
-     &    + ((dmuHk(2,1)+dYk(2,1,k))*PsiH(n,1,k) + 
-     &       (dmuHk(2,2)+dYk(2,2,k))*PsiH(n,2,k) + 
-     &       (dmuHk(2,3)+dYk(2,3,k))*PsiH(n,3,k))*PsiH(1:nbPsiH,2,k)  
-     &
-     &    + ((dmuHk(3,1)+dYk(3,1,k))*PsiH(n,1,k) + 
-     &       (dmuHk(3,2)+dYk(3,2,k))*PsiH(n,2,k) + 
-     &       (dmuHk(3,3)+dYk(3,3,k))*PsiH(n,3,k))*PsiH(1:nbPsiH,3,k)
-     &
+     &            
+     &         ( (dmukdt(1,1,k)+Cj*dYk(1,1,k))*PsiH(n,1,k) + 
+     &           (dmukdt(1,2,k)+Cj*dYk(1,2,k))*PsiH(n,2,k) + 
+     &           (dmukdt(1,3,k)+Cj*dYk(1,3,k))*PsiH(n,3,k) )
+     &         *PsiH(1:nbPsiH,1,k) +
+     &   
+     &         ( (dmukdt(2,1,k)+Cj*dYk(2,1,k))*PsiH(n,1,k) + 
+     &           (dmukdt(2,2,k)+Cj*dYk(2,2,k))*PsiH(n,2,k) + 
+     &           (dmukdt(2,3,k)+Cj*dYk(2,3,k))*PsiH(n,3,k) )
+     &         *PsiH(1:nbPsiH,2,k) +
+     &   
+     &         ( (dmukdt(3,1,k)+Cj*dYk(3,1,k))*PsiH(n,1,k) + 
+     &           (dmukdt(3,2,k)+Cj*dYk(3,2,k))*PsiH(n,2,k) + 
+     &           (dmukdt(3,3,k)+Cj*dYk(3,3,k))*PsiH(n,3,k) )
+     &         *PsiH(1:nbPsiH,3,k)
+     &  
      &      )*weight(k)
          enddo
 
          RW%RESIDU(1:nbPsiH) = A*RW%RESIDU(1:nbPsiH)*ABS(jac)
 
 ! AJOUT A LA MATRICE ELEMENTAIRE
-         elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + Cj*RW%RESIDU(1:nbPsiH)
+         elMat(1:nbPsiH,n) = elMat(1:nbPsiH,n) + RW%RESIDU(1:nbPsiH)
 
       enddo 
 
