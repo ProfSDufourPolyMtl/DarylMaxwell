@@ -1,3 +1,8 @@
+!======================================================================!
+! SOLVEUR NON LINEAIRE ET PROGRESSION TEMPORELLE
+! Roland Rivard, Maxime Tousignant, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
 #include "../../rules.inc"
       module NonLinSolverMod
 ! BRANCHEMENT AU(X) MODULE(S) NECESSAIRE(S)
@@ -1739,10 +1744,10 @@
      &   NLS%TSD, NLS%SOL(1)%DP, NLS%time, restart, NewtonFailure, err
      &   )
 
-! CALCUL DES PREDICTIONS DE B
+! CALCUL DES PREDICTIONS DE LA PARTIE IRREVERSIBLE DE B
 #ifdef MAXWELL_
-      if(trim(NLS%equation)=='MXE')then
-         call MXETimeSchemePredictB( NLS%MXE, NLS%y0, NLS%yp0, err )
+      if( trim(NLS%equation)=='MXE' )then
+         call MXETimeSchemePredictY( NLS%MXE, NLS%y0, NLS%yp0, err )
       endif
 #endif
 
@@ -1868,7 +1873,8 @@
          call MXEWriteSolution
      &   (
      &   NLS%MXE, trim(filename), NLS%maxTimeStep, 
-     &   NLS%timeStep, NLS%time, dt, NLS%SOL(1)%DP, NLS%SOLCj, err
+     &   NLS%timeStep, NLS%time, dt, NLS%SOL(1)%DP, NLS%dSOLdt, 
+     &   NLS%SOLCj, err
      &   )
          if(err /= 0) return
 #endif         

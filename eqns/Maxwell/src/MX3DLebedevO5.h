@@ -7,9 +7,9 @@
 ! Quadrature de Lebedev d'ordre 5
 
 !======================================================================!
-      integer, parameter, private                  :: nbSphQuad = 7
-      double precision, dimension(nbSphQuad,3), parameter, private    
-     &                                             :: SphCoord  =
+      integer, parameter, private                  :: nbLebQuad = 7
+      double precision, dimension(nbLebQuad,3), parameter, private    
+     &                                             :: LebCoord  =
      &  RESHAPE( (/
      & -7.886751345948129d-01, -2.205762070287807d-01,
      &  5.738794899320330d-01,  6.593215467512507d-01,
@@ -25,11 +25,11 @@
      &  7.886751345948129d-01,  4.256356559842868d-01,
      &  9.564524673297038d-01,  4.850479465386722d-01,
      &  4.576886480674483d-02
-     &  /) , (/ nbSphQuad, 3 /) )
+     &  /) , (/ nbLebQuad, 3 /) )
 
 ! TENSEUR 3X3 ASSOCIES A CHACUN DES VECTEURS UNITAIRES
-      double precision, dimension(nbSphQuad,3,3), parameter, private
-     &                                             :: SphTensor =
+      double precision, dimension(nbLebQuad,3,3), parameter, private
+     &                                             :: LebTensor =
      &  RESHAPE( (/
      &  6.220084679281462d-01,  4.865386310720351d-02,
      &  3.293376689646503d-01,  4.347049020104616d-01,
@@ -75,11 +75,11 @@
      &  6.220084679281462d-01,  1.811657116451741d-01,
      &  9.148013222610781d-01,  2.352715104413826d-01,
      &  2.094788985698085d-03
-     &  /) , (/ nbSphQuad, 3, 3 /) )
+     &  /) , (/ nbLebQuad, 3, 3 /) )
 
 ! EN 3D LA SOMME DES POIDS DOIT ETRE EGALE A 1
-      double precision, dimension(nbSphQuad), parameter, private
-     &                                             :: SphWeight =
+      double precision, dimension(nbLebQuad), parameter, private
+     &                                             :: LebWeight =
      &  (/
      &  1.333333333333333d-01,  1.333333333333333d-01,
      &  1.333333333333333d-01,  1.500000000000000d-01,

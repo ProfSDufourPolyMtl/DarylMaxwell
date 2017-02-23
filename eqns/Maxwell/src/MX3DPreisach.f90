@@ -1,3 +1,8 @@
+!======================================================================!
+! MODELE DE PREISACH 3D
+! Maxime Tousignant, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
       module MX3DPreisachMod
 ! BRANCHEMENT AU(X) MODULE(S) NECESSAIRE(S)
       use ErrorMod
@@ -5,37 +10,20 @@
       use VectorialInterpolationMod
       use ConstantMod
       implicit none
-
-!======================================================================!
-! Maxime Tousignant
-! mars 2015
-! maxime.tousignant@polymtl.ca
-!======================================================================!
-
-! POUR USER DEFINE :
-!
-! PQType       = 'PREISACH'
-!
-! PQParam(1)   : mu0
-! PQParam(2)   : numero pour choisir le data sur lequel le modele se base
-! PQParam(3:5) : vecteur qui donne l'orientation de la saturation initiale
-!                (/ 0.0d0, 0.0d0, 0.0d0 /) si initialement demagnetise
-! PQParam(6)   : Hsat
-! PQParam(7)   : Bsat
-! Seulement necessaire si PQParam(2) = 1
-! PQParam(8)   : facteur de forme en 0 (doux) et 1 (dur)
-
-!======================================================================!
-
-! defaultSize DOIT ETRE UNE PUISSANCE DE 2
-      integer, parameter, private                  :: defaultSize = 8
-! LA RESOLUTION DE LA FONCTION D'EVERETT EST 2*N2+1
-      integer, parameter, private                  :: N2 = 256
-      double precision, private                    :: DBLN2 = 256.0d0
+!----------------------------------------------------------------------!
+!                 VARIABLES, CONSTANTES ET STRUCTURES                  !
+!----------------------------------------------------------------------!
+! NUMERO IDENTIFIANT LE MODELE
+      integer, parameter                     :: MX_PREISACH    = 12
+! TAILLE MINIMALE DU VECTEUR D'HISTORIQUE
+      integer, parameter, private            :: defaultSize    = 8
 ! NOMBRE MAXIMAL DE POINTS DANS L'HISTORIQUE
-      integer, parameter, private                  :: maxPrevSize = 512
+      integer, parameter, private            :: maxPrevSize    = 512
+! LA RESOLUTION DE LA FONCTION D'EVERETT EST 2*N2+1
+      integer, parameter, private            :: N2             = 256
+      double precision, private              :: DBLN2          = 256.0d0
 ! MU0
-      double precision, private                    :: mu0 = 0.0d0
+      double precision, private              :: mu0            = 1.0d0
 
 !======================================================================!
 ! DONNEES POUR LA QUADRADURE D'INTEGRATION A LA SURFACE D'UNE SPHERE   !
@@ -50,9 +38,9 @@
       double precision,dimension(3)                :: initMsat = 0.0d0
    ! CHAMP MAG A SATURATION
       double precision                             :: Hsat     = 0.0d0
-   ! PARAMETRES DE LA COURBE B-H
-      double precision,dimension(3)                :: BH1      = 0.0d0
-      double precision,dimension(3)                :: BH2      = 0.0d0
+   ! PARAMETRES DE LA COURBE B-H (forme M+ = tanh((h+c)/b) )
+      integer                                      :: n        = 0
+      double precision,dimension(3)                :: a, b, c  = 0.0d0
    ! DISCRETISATION DU CHAMP MAG
       double precision,dimension(-N2:N2)           :: h        = 0.0d0
    ! PAS DE DISCRETISATION
@@ -83,14 +71,20 @@
       type, private :: ScalarPreisach
    ! NOMBRE DE POINTS DANS L'HISTORIQUE (SANS COMPTER (h,h))
       integer                                      :: n         = 0
+   ! Alpha_n et Beta_n A LA Kieme ITERATION DE NEWTON
+      double precision                             :: lastMax   = 0.0d0
+      double precision                             :: lastMin   = 0.0d0
+   ! VALEURS PRECEDENTES DES MAX ET MIN DE CHAMP MAG NORMALISE
+      double precision,dimension(:),allocatable    :: prevMax
+      double precision,dimension(:),allocatable    :: prevMin
    ! VALEUR PRECEDENTE DU CHAMP MAG NORMALISE ENTRE -N2 ET N2
       double precision                             :: prevH     = 0.0d0
+   ! SENS DE LA VARIATION DU CHAMP
+      integer                                      :: var       = 0
+   ! FLAG POUR LE CALCUL DE LA MAGNETISATION
+      logical                                      :: quickM = .false.
    ! VALEUR DE LA SOMME PARTIELLE DU CALCUL DE LA MAGNETISATION
       double precision                          :: partialSum   = 0.0d0
-   ! VALEURS PRECEDENTES DES MAX DE CHAMP MAG NORMALISE
-      double precision,dimension(:),allocatable    :: prevMax
-   ! VALEURS PRECEDENTES DES MIN DE CHAMP MAG NORMALISE
-      double precision,dimension(:),allocatable    :: prevMin
       end type ScalarPreisach
 !======================================================================!
 !                                                                      !
@@ -104,8 +98,6 @@
       private
       type(ScalarPreisach),dimension(:),pointer    :: SP       => NULL()
       type(AlphaBeta), pointer                     :: AB       => NULL()
-      double precision, dimension(3,3)             :: dMdH0    = 0.0d0
-      double precision, dimension(3,3)             :: dMdH1    = 0.0d0
       logical                                      :: init     = .false.
       end type VectorPreisach
 !======================================================================!
@@ -119,8 +111,6 @@
       private                             :: calcDMDH
       private                             :: tempScalarPreisach
       private                             :: dynamicScalarPreisachHist
-      private                             :: Mrev
-      private                             :: dMrevdH
       private                             :: projNorm
 
       private                             :: Everett
@@ -148,11 +138,8 @@
       
 ! VARIABLES
       type(AlphaBeta), target                      :: AB
-      integer                                      :: EID
       integer                                      :: i, j
-      double precision                             :: Ms1, c1, r1
-      double precision                             :: Ms2, c2, r2
-      double precision                             :: Mr
+      double precision, dimension(3)               :: Hs
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -197,54 +184,52 @@
 
 ! COPIE DES PARAMETRES DU MATERIAU
    ! PERMEABILITE DU VIDE (VALEUR PRIVEE DU MODULE DE PREISACH) 
-      mu0         = PQParam(1)
+      mu0 = PQParam(1)
 
    ! DIRECTION INITIALE DE MAGNETISATION
-      AB%initMsat = PQParam(8:10)
+      AB%initMsat = PQParam(11:13)
 
    ! PARAMETRES DE LA COURBE B-H
-      Ms1 = PQParam(2)
-      c1  = PQParam(3)
-      r1  = PQParam(4)
-      Ms2 = PQParam(5)
-      c2  = PQParam(6)
-      r2  = PQParam(7)
+      AB%a(1) = PQParam(2)
+      AB%b(1) = PQParam(3)
+      AB%c(1) = PQParam(4)
+      AB%a(2) = PQParam(5)
+      AB%b(2) = PQParam(6)
+      AB%c(2) = PQParam(7)
+      AB%a(3) = PQParam(8)
+      AB%b(3) = PQParam(9)
+      AB%c(3) = PQParam(10)
+
+   ! DETERMINATION DU NOMBRE DE TANH ACTIVES
+      AB%n = 0
+      do i = 1, 3
+         if( AB%a(i)/=0.0d0 ) AB%n = AB%n + 1
+      enddo
+
+      if( AB%n==0 )then
+         err = FAILURE()
+         message = 'Parametres du modele de Preisach invalides'
+         call WriteErrMessage(err, from, message)
+         return
+      endif
 
 ! TRAITEMENT DES PARAMETRES DE LA COURBE B-H
 
    ! VERIFICATION DES PARAMETRES
-      if( (Ms1<=0.0d0 .or. c1<=0.0d0 .or. Ms2<0.0d0 .or. c2<0.0d0) .or.
-     &    (r1==0.0d0 .and. (Ms2==0.0d0 .or. c2==0.0d0 .or. r2==0.0d0))
-     &   )then
-         err = FAILURE()
-         message = 'Parametres du modele de Preisach invalides'
-         call WriteErrMessage(err, 'InitAlphaBeta', message)
-         return
-      endif
+      do i = 1, AB%n
+         if( AB%b(i)<=0.0d0 .or. AB%c(i)<0.0d0 )then
+            err = FAILURE()
+            message = 'Parametres du modele de Preisach invalides'
+            call WriteErrMessage(err, from, message)
+            return
+         endif
+      enddo
 
    ! LIMITE A SATURATION
-      if( Ms2==0.0d0 .or. c2==0.0d0 .or. r2==0.0d0 )then
-         AB%Hsat = (4.0d0+abs(r1))/c1
-      elseif( r1==0.0d0 )then
-         AB%Hsat = (4.0d0+abs(r2))/c2
-      else
-         AB%Hsat = max( (4.0d0+abs(r1))/c1, (4.0d0+abs(r2))/c2 )
-      endif
-
-   ! COURBE B-H SUPERIEURE (OU INFERIEURE -> SUPERIEURE)
-      Mr = Ms1*tanh(r1) + Ms2*tanh(r2)
-      if( Mr < 0.0d0 )then
-         r1 = -r1
-         r2 = -r2
-      endif
-
-   ! TRANSFERT DES PARAMETRES DANS AB
-      AB%BH1(1) = Ms1
-      AB%BH1(2) = c1
-      AB%BH1(3) = r1
-      AB%BH2(1) = Ms2
-      AB%BH2(2) = c2
-      AB%BH2(3) = r2
+      do i = 1, AB%n
+         Hs(i) = 4.0d0*AB%b(i) + AB%c(i)
+      enddo
+      AB%Hsat = maxval(Hs)
 
 ! VECTEUR ALPHA
       AB%dh = AB%Hsat/DBLN2
@@ -301,13 +286,17 @@
 
 ! DESALLOCATION DE ABDomains
       do material = 1, nbMaterial
-         if( isAlphaBetaInitialized(ABDomains(material)%AB) )then
-            ABDomains(material)%AB%init = .false.
-            deallocate(ABDomains(material)%AB)
-            nullify(ABDomains(material)%AB)
+         if( associated(ABDomains(material)%AB) )then
+            if( isAlphaBetaInitialized(ABDomains(material)%AB) )then
+               ABDomains(material)%AB%init = .false.
+               deallocate(ABDomains(material)%AB)
+               nullify(ABDomains(material)%AB)
+            endif
          endif
       enddo
       deallocate(ABDomains)
+
+
 
 ! DESALLOCATION DE SPtemp
       if( allocated(SPtemp%prevMax) )then
@@ -332,7 +321,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision, dimension(nbSphQuad)       :: initMsati     
+      double precision, dimension(nbLebQuad)       :: initMsati     
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -353,7 +342,7 @@
       VP%AB => ABDomains(material)%AB
 
 ! ALLOCATION
-      allocate( VP%SP(nbSphQuad), stat=err )
+      allocate( VP%SP(nbLebQuad), stat=err )
       if(err/=0)then
          err = MEMORY_ERR()
          message = 'memoire insuffisante'
@@ -365,7 +354,7 @@
          initMsati = projNorm( VP%AB, VP%AB%initMsat )
 
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
-      do i = 1, nbSphQuad
+      do i = 1, nbLebQuad
 
    ! INITIALISATION DU Ieme MODELE DE PREISACH SCALAIRE
          call InitializeScalarPreisach( VP%AB, VP%SP(i),
@@ -412,7 +401,7 @@
       endif
 
 ! DESALLOCATION
-      do i = 1, nbSphQuad
+      do i = 1, nbLebQuad
          deallocate(VP%SP(i)%prevMax)
          deallocate(VP%SP(i)%prevMin)
       enddo
@@ -438,14 +427,12 @@
 
       type(VectorPreisach), intent(inout)          :: VP
       double precision, dimension(3), intent(in)   :: H
-      double precision, dimension(3), intent(out)  :: B               
+      double precision, dimension(3), intent(out)  :: B              
       integer, intent(out)                         :: err
 
 ! VARIABLES
       integer                                      :: i
-      double precision, dimension(nbSphQuad)       :: Hi
-      integer                                      :: var
-      logical                                      :: quickM
+      double precision                             :: muScal, normH
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
@@ -453,6 +440,8 @@
 
 ! INITIALISATION
       from    = 'PreisachB'
+      normH   = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+      muScal  = mu0
 
 ! VERIFICATION
       if( .not. isVectorPreisachInitialized(VP) )then
@@ -462,59 +451,51 @@
         return
       endif
 
-! PARTIE REVERSIBLE DE L'INDUCTION
-      B  = mu0*H + Mrev( VP%AB, H )
+! EVALUATION DE LA PERMEABILITE REVERSIBLE
+      if( normH < epsilon(1.0d0) )then
+         do i = 1, VP%AB%n
+            muScal = muScal + VP%AB%a(i)/VP%AB%b(i)/
+     &         cosh(VP%AB%c(i)/VP%AB%b(i))**2.0d0
+         enddo
+      else
+         do i = 1, VP%AB%n
+            muScal = muScal + 0.5d0*VP%AB%a(i)/normH*(
+     &         tanh((normH+VP%AB%c(i))/VP%AB%b(i)) + 
+     &         tanh((normH-VP%AB%c(i))/VP%AB%b(i)) )       
+         enddo
+      endif
 
-! PROJECTION ET NORMALISATION DU CHAMP
-      Hi = projNorm( VP%AB, H )
-
-! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-      do i = 1, nbSphQuad
-
-! COPIE TEMPORAIRE DE L'HISTORIQUE
-         call tempScalarPreisach( VP%SP(i) )
-
-! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, SPtemp, Hi(i), var, quickM )
-
-! CALCUL DE LA SOMME PARTIELLE
-         if( .not. quickM )then
-            call calcPartialSum( VP%AB, SPtemp )
-         endif
-
-! AJOUT DE LA CONTRIBUTION AU VECTEUR INDUCTION
-         B = B + SphWeight(i)*SphCoord(i,1:3)*calcM( VP%AB, SPtemp )
-
-      enddo
+! EVALUATION DE L'INDUCTION
+      B(1:3) = muScal*H(1:3)
 
       err = OK()
 
       return
       end subroutine PreisachB
 !======================================================================!
-! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              ! ! A REFAIRE SANS CALCUL DE LA PREISACH BOUNDARY
-!======================================================================! ! DANS LA VERSION dBdt
+! CALCUL DE LA PERMEABILITE DIFFERENTIELLE                             !
+!======================================================================!
       subroutine PreisachMu( VP, H, mu, err )
       implicit none
 ! ARGUMENTS
 
       type(VectorPreisach), intent(inout)          :: VP
       double precision, dimension(3), intent(in)   :: H
-      double precision, dimension(3,3), intent(out):: mu               
+      double precision, dimension(3,3), intent(out):: mu             
       integer, intent(out)                         :: err
 
 ! VARIABLES
       integer                                      :: i
-      double precision, dimension(nbSphQuad)       :: Hi
-      integer                                      :: var
-      logical                                      :: quickM
+      double precision                             :: muScal, normH
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
       character(len=CST_BUFFLEN)                   :: message  = ''
-      
+
 ! INITIALISATION
       from    = 'PreisachMu'
+      normH   = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+      muScal  = mu0
 
 ! VERIFICATION
       if( .not. isVectorPreisachInitialized(VP) )then
@@ -524,77 +505,38 @@
         return
       endif
 
-! INITIALISATION DE LA PERMEABILITE ET DU GRADIENT
-      mu(1,1:3)      =  (/  mu0 , 0.0d0, 0.0d0 /)
-      mu(2,1:3)      =  (/ 0.0d0,  mu0 , 0.0d0 /)
-      mu(3,1:3)      =  (/ 0.0d0, 0.0d0,  mu0  /)
-
-! AJOUT DE LA PARTIE REVERSIBLE
-      mu = mu + dMrevdH( VP%AB, H )
-
-! PROJECTION ET NORMALISATION DU CHAMP
-      Hi = projNorm( VP%AB, H )
-
-! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-      do i = 1, nbSphQuad
-
-! COPIE TEMPORAIRE DE L'HISTORIQUE
-         call tempScalarPreisach( VP%SP(i) )
-
-! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, SPtemp, Hi(i), var, quickM )
-
-! AJOUT DE LA CONTRIBUTION AU GRADIENT
-         mu = mu + SphWeight(i)*SphTensor(i,1:3,1:3)*
-     &      calcDMDH( VP%AB, SPtemp, var )
-
+! EVALUATION DE LA PERMEABILITE DIFFERENTIELLE REVERSIBLE
+      do i = 1, VP%AB%n
+         muScal = muScal + 0.5d0*VP%AB%a(i)/VP%AB%b(i)*(
+     &      cosh((normH+VP%AB%c(i))/VP%AB%b(i))**(-2.0d0) + 
+     &      cosh((normH-VP%AB%c(i))/VP%AB%b(i))**(-2.0d0) )  
       enddo
+
+! CONSTRUCTION DU TENSEUR
+      mu(1,1:3) = (/ muScal , 0.0d0 , 0.0d0 /)
+      mu(2,1:3) = (/ 0.0d0 , muScal , 0.0d0 /)
+      mu(3,1:3) = (/ 0.0d0 , 0.0d0 , muScal /) 
 
       err = OK()
 
       return
       end subroutine PreisachMu
-! !======================================================================!
-! ! CALCUL DE LA PERMEABILITE DIFFERENTIELLE (VERSION DBDT)              !
-! !======================================================================!
-!       subroutine PreisachMu( VP, mu, err )
-!       implicit none
-! ! ARGUMENTS
-
-!       type(VectorPreisach), pointer, intent(inout) :: VP
-!       double precision, dimension(3,3), intent(out):: mu               
-!       integer, intent(out)                         :: err
-
-!       mu =  (/  mu0 , 0.0d0, 0.0d0
-!      &         0.0d0,  mu0 , 0.0d0
-!      &         0.0d0, 0.0d0,  mu0  /)
-
-!       mu = mu + mu0*VP%dMdH0
-
-!       err = OK()
-
-!       return
-!       end subroutine PreisachMu
 !======================================================================!
-! CALCUL DE LA VARIATION DE MU POUR LA METHODE DE NEWTON               !
+! CALCUL DU GRADIENT DE LA PERMEABILITE DIFFERENTIELLE                 !
 !======================================================================!
-      subroutine DPreisachMu( VP, HVI, k, H, dmu, err )
-      implicit none 
+      subroutine DPreisachMu( VP, H, dmu, err )
+      implicit none
 ! ARGUMENTS
-      type(VectorPreisach), intent(inout)             :: VP
-      type(VectInterp), intent(in)                    :: HVI
-      integer, intent(in)                             :: k
-      double precision, dimension(:), intent(in)      :: H
-      double precision, dimension(:,:,:), intent(out) :: dmu
-      integer, intent(out)                            :: err
 
-! VARIABLE(S)
-      integer                                         :: i
-      integer                                         :: nbPhiH
-      double precision                                :: invDu
-      double precision, dimension(3)                  :: HdUn
-      double precision, dimension(3,3)                :: muP
-      double precision, dimension(3,3)                :: muM
+      type(VectorPreisach), intent(inout)          :: VP
+      double precision, dimension(3), intent(in)   :: H
+      double precision, dimension(3,3,3), intent(out) :: dmu             
+      integer, intent(out)                         :: err
+
+! VARIABLES
+      integer                                      :: i
+      double precision                             :: dmuScal, normH
+      double precision                             :: hbcp, hbcm
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
@@ -602,6 +544,8 @@
       
 ! INITIALISATION
       from    = 'DPreisachMu'
+      normH   = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+      dmuScal = 0.0d0
 
 ! VERIFICATION
       if( .not. isVectorPreisachInitialized(VP) )then
@@ -611,27 +555,136 @@
         return
       endif
 
-! INITIALISATION
-      invDu = 0.5d0/CST_DU
-      
-! RECCUPERATION DU NB DE FONCTIONS D'INTERPOLATIONS
-      nbPhiH = getNbVI(HVI)
+! EVALUATION DU GRADIENT DE LA PERMEABILITE DIFFERENTIELLE REVERSIBLE
+      do i = 1, VP%AB%n
+         hbcp = (normH+VP%AB%c(i))/VP%AB%b(i)
+         hbcm = (normH-VP%AB%c(i))/VP%AB%b(i)
+         dmuScal = dmuScal - VP%AB%a(i)/VP%AB%b(i)**2.0d0*(
+     &      tanh(hbcp)*cosh(hbcp)**(-2.0d0) + 
+     &      tanh(hbcm)*cosh(hbcm)**(-2.0d0) )  
+      enddo
 
-      do i = 1, nbPhiH
-! ON SHIFT A DROITE DE dU 
-         call ShiftBkVI( HVI, CST_DU, H(1:3), i, k, HdUn(1:3), err )
-         call PreisachMu( VP, HdUn(1:3), muP(1:3,1:3), err )
+! CONSTRUCTION DU TENSEUR
+      dmu(1:3,1:3,1:3) = 0.0d0
+      dmu(1,1,1) = dmuScal
+      dmu(2,2,2) = dmuScal
+      dmu(3,3,3) = dmuScal
 
-! ON SHIFT A GAUCHE DE dU 
-         call ShiftBkVI( HVI,-CST_DU, H(1:3), i, k, HdUn(1:3), err )
-         call PreisachMu( VP, HdUn(1:3), muM(1:3,1:3), err )
-
-! ON CALCULE LA DERIVEE DANS LA DIRECTION DESIREE           
-         dmu(i,1:3,1:3) = (muP - muM)*invDu           
-      enddo 
+      err = OK()
 
       return
       end subroutine DPreisachMu
+!======================================================================!
+! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              !
+!======================================================================!
+      subroutine PreisachY( VP, H, Y, err )
+      implicit none
+! ARGUMENTS
+
+      type(VectorPreisach), intent(inout)          :: VP
+      double precision, dimension(3), intent(in)   :: H
+      double precision, dimension(3), intent(out)  :: Y              
+      integer, intent(out)                         :: err
+
+! VARIABLES
+      integer                                      :: i
+      double precision, dimension(nbLebQuad)       :: Hi
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+
+! INITIALISATION
+      from    = 'PreisachMu'
+      Y(1:3)  = 0.0d0
+
+! VERIFICATION
+      if( .not. isVectorPreisachInitialized(VP) )then
+         message = 'Historique de Vector Preisach non initialise'
+         err = FAILURE()
+         call WriteErrMessage( err, from, message )
+        return
+      endif
+
+! EVALUATION DU GRADIENT DE LA PARTIE IRREVERSIBLE
+! PROJECTION ET NORMALISATION DU CHAMP
+      Hi = projNorm( VP%AB, H )
+
+! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
+      do i = 1, nbLebQuad
+
+   ! COPIE TEMPORAIRE DE L'HISTORIQUE
+         call tempScalarPreisach( VP%SP(i) )
+
+   ! MISE A JOUR DE LA FRONTIERE DE PREISACH
+         call PreisachBoundary( VP%AB, SPtemp, Hi(i) )
+
+   ! COPIE VAR ET DE (alpha_n, beta_n)
+         VP%SP(i)%var     = SPtemp%var
+         VP%SP(i)%lastMax = SPtemp%prevMax(SPtemp%n)
+         VP%SP(i)%lastMin = SPtemp%prevMin(SPtemp%n)
+
+   ! CALCUL DE LA SOMME PARTIELLE
+         if( .not. SPtemp%quickM )then
+            call calcPartialSum( VP%AB, SPtemp )
+         endif
+
+   ! AJOUT DE LA CONTRIBUTION AU VECTEUR DE MAGNETISATION IRREVERSIBLE
+         Y(1:3) = Y(1:3) + LebWeight(i)*LebCoord(i,1:3)*
+     &      calcM( VP%AB, SPtemp )
+
+      enddo
+
+      err = OK()
+
+      return
+      end subroutine PreisachY
+!======================================================================!
+! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              !
+!======================================================================!
+      subroutine DPreisachY( VP, H, dY, err )
+      implicit none
+! ARGUMENTS
+
+      type(VectorPreisach), intent(inout)          :: VP
+      double precision, dimension(3), intent(in)   :: H
+      double precision, dimension(3,3), intent(out):: dY               
+      integer, intent(out)                         :: err
+
+! VARIABLES
+      integer                                      :: i
+
+! GESTION DES ERREURS
+      character(len=CST_BUFFLEN)                   :: from     = ''
+      character(len=CST_BUFFLEN)                   :: message  = ''
+      
+! INITIALISATION
+      from    = 'DPreisachY'
+      dY(1:3,1:3) = 0.0d0
+
+! VERIFICATION
+      if( .not. isVectorPreisachInitialized(VP) )then
+         message = 'Historique de Vector Preisach non initialise'
+         err = FAILURE()
+         call WriteErrMessage( err, from, message )
+        return
+      endif
+
+
+! EVALUATION DU GRADIENT DE LA PARTIE IRREVERSIBLE
+! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
+      do i = 1, nbLebQuad
+
+   ! AJOUT DE LA CONTRIBUTION AU GRADIENT
+         dY(1:3,1:3) = dY(1:3,1:3) + LebWeight(i)*LebTensor(i,1:3,1:3)*
+     &      calcDMDH( VP%AB, VP%SP(i) )
+
+      enddo
+
+      err = OK()
+
+      return
+      end subroutine DPreisachY
 !======================================================================!
 ! MISE A JOUR DE LA STRUCTURE CONTENANT L'HISTORIQUE                   !
 !======================================================================!
@@ -644,9 +697,7 @@
 
 ! VARIABLES
       integer                                      :: i
-      double precision, dimension(nbSphQuad)       :: Hi
-      integer                                      :: var
-      logical                                      :: quickM
+      double precision, dimension(nbLebQuad)       :: Hi
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -667,13 +718,13 @@
       Hi = projNorm( VP%AB, H )
 
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-      do i = 1, nbSphQuad
+      do i = 1, nbLebQuad
 
 ! MISE A JOUR DE LA FRONTIERE DE PREISACH
-         call PreisachBoundary( VP%AB, VP%SP(i), Hi(i), var, quickM )
+         call PreisachBoundary( VP%AB, VP%SP(i), Hi(i) )
 
 ! CALCUL DE LA SOMME PARTIELLE ET GESTION DE LA MEMOIRE
-         if( .not. quickM )then
+         if( .not. VP%SP(i)%quickM )then
             call calcPartialSum( VP%AB, VP%SP(i) )
             call dynamicScalarPreisachHist( VP%SP(i), err )
             if( err/=0 ) return
@@ -715,7 +766,7 @@
       endif
           
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
-      do i = 1, nbSphQuad
+      do i = 1, nbLebQuad
 
          write(IOS_HIST,'(E23.16)') VP%SP(i)%prevH
          write(IOS_HIST,'(E23.16)') VP%SP(i)%partialSum
@@ -765,7 +816,7 @@
       endif
 
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
-      do i = 1, nbSphQuad
+      do i = 1, nbLebQuad
          
          read(IOS_HIST,*) VP%SP(i)%prevH
          read(IOS_HIST,*) VP%SP(i)%partialSum
@@ -800,7 +851,7 @@
 !======================================================================!
       function projNorm( AB, H )
       implicit none
-      double precision, dimension(nbSphQuad)       :: projNorm
+      double precision, dimension(nbLebQuad)       :: projNorm
 ! ARGUMENTS
       type(AlphaBeta)                              :: AB
       double precision, dimension(3)               :: H
@@ -813,11 +864,11 @@
       HN(1:3) = H(1:3)/AB%dh
 
 ! BOUCLE SUR LES ORIENTATIONS DE LEBEDEV
-      do i = 1, nbSphQuad
+      do i = 1, nbLebQuad
 
    ! PROJECTION SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
-         projNorm(i) = SphCoord(i,1)*HN(1) + SphCoord(i,2)*HN(2) 
-     &               + SphCoord(i,3)*HN(3)
+         projNorm(i) = LebCoord(i,1)*HN(1) + LebCoord(i,2)*HN(2) 
+     &               + LebCoord(i,3)*HN(3)
 
    ! CLAMP ENTRE -N2 ET N2
          if( projNorm(i) > DBLN2 )then
@@ -830,79 +881,6 @@
 
       return
       end function projNorm
-!======================================================================!
-! CALCUL DE LA PARTIE REVERSIBLE DE LA MAGNETISATION                   !
-!======================================================================!
-      function Mrev( AB, H )
-      implicit none
-      double precision, dimension(3)               :: Mrev
-! ARGUMENTS
-      type(AlphaBeta)                              :: AB
-      double precision, dimension(3)               :: H
-
-! VARIABLES
-      double precision                             :: normH, h1, h2
-
-! NORME DE H
-      normH = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
-
-! CALCUL DE LA COURBE D'ANHYSTERESIS
-      if( normH < epsilon(1.0d0) )then
-   ! APPROXIMATION LORSQUE LA NORME DE H TEND VERS 0
-         Mrev(1:3) = 2.0d0*H(1:3)*(
-     &                AB%BH1(1)*AB%BH1(2)*cosh(AB%BH1(3))**(-2.0d0)
-     &              + AB%BH2(1)*AB%BH2(2)*cosh(AB%BH2(3))**(-2.0d0) )
-      else
-   ! CHAMPS DECALES
-         h1 = AB%BH1(2)*normH
-         h2 = AB%BH2(2)*normH
-
-   ! FORMULE DOUBLE TANH
-         Mrev(1:3) = AB%BH1(1)*( tanh(h1+AB%BH1(3))
-     &                         + tanh(h1-AB%BH1(3)) )
-     &             + AB%BH2(1)*( tanh(h2+AB%BH2(3))
-     &                         + tanh(h2-AB%BH2(3)) )
-         Mrev(1:3) = 0.5d0*Mrev(1:3)*H(1:3)/normH
-
-      endif
-
-      return
-      end function Mrev
-!======================================================================!
-! CALCUL DU GRADIENT DE LA PARTIE REVERSIBLE DE LA MAGNETISATION       !
-!======================================================================!
-      function dMrevdH( AB, H )
-      implicit none
-      double precision, dimension(3,3)             :: dMrevdH
-! ARGUMENTS
-      type(AlphaBeta)                              :: AB
-      double precision, dimension(3)               :: H
-
-! VARIABLES
-      double precision                             :: normH, h1, h2, dM
-
-! NORME DE H
-      normH = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
-
-! CALCUL DE LA DERIVEE DE LA COURBE D'ANHYSTERESIS
-   ! CHAMPS DECALES
-         h1 = AB%BH1(2)*normH
-         h2 = AB%BH2(2)*normH
-
-   ! DERIVEE DOUBLE TANH
-         dM = AB%BH1(1)*AB%BH1(2)*( cosh(h1+AB%BH1(3))**(-2.0d0)
-     &                            + cosh(h1-AB%BH1(3))**(-2.0d0) )
-     &      + AB%BH2(1)*AB%BH2(2)*( cosh(h2+AB%BH2(3))**(-2.0d0)
-     &                            + cosh(h2-AB%BH2(3))**(-2.0d0) )
-         dM = 0.5d0*dM
-
-! CONSTRUCTION DU TENSEUR
-         dMrevdH(1,1:3) = (/ dM , 0.0d0 , 0.0d0 /)
-         dMrevdH(2,1:3) = (/ 0.0d0 , dM , 0.0d0 /)
-         dMrevdH(3,1:3) = (/ 0.0d0 , 0.0d0 , dM /) 
-
-      return
-      end function dMrevdH
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -968,26 +946,23 @@
 !======================================================================!
 ! ALGORITHME PRINCIPAL DU MODELE DE PREISACH                           !
 !======================================================================!
-      subroutine PreisachBoundary( AB, SP, H, var, quickM )
+      subroutine PreisachBoundary( AB, SP, H )
       implicit none
 ! ARGUMENTS
       type(AlphaBeta), intent(inout)               :: AB
       type(ScalarPreisach),intent(inout)           :: SP
       double precision, intent(in)                 :: H
-      integer, intent(out)                         :: var
-      logical, intent(out)                         :: quickM
 
 ! VARIABLES
       integer                                      :: j, prevn
 
 ! COPIE DU NOMBRE DE POINTS DANS L'HISTORIQUE
-      quickM = .false.
       prevn  = SP%n
  
 ! CALCUL DES EXTREMA  
    ! CHAMP CROISSANT
       if( H > SP%prevH )then
-         var = 1
+         SP%var = 1
          do j = SP%n, 0, -1
    !   SATURATION
             if( j == 0 )then
@@ -1005,7 +980,7 @@
 
    ! CHAMP DECROISSANT
       else if( H < SP%prevH  )then
-         var = -1
+         SP%var = -1
          do j =  SP%n, 0, -1
       ! SATURATION
             if( j == 0 )then
@@ -1020,10 +995,6 @@
                exit
             endif
          enddo
-
-   ! CHAMP INCHANGE  
-      else
-         var = 0
       
       endif
 
@@ -1031,7 +1002,11 @@
       SP%prevH = H
 
 ! DETECTION D'UN CHANGEMENT DE SP%n
-      if( prevn == SP%n ) quickM = .true.
+      if( prevn == SP%n )then
+         SP%quickM = .true.
+      else
+         SP%quickM = .false.
+      endif
 
       return
       end subroutine PreisachBoundary
@@ -1099,30 +1074,28 @@
 !======================================================================!
 ! CALCUL DE LA CONTRIBUTION A LA MAGNETISATION                         !
 !======================================================================!
-      function calcDMDH( AB, SP, var )
+      function calcDMDH( AB, SP )
       implicit none
       double precision                             :: calcDMDH
 ! ARGUMENTS
       type(AlphaBeta)                              :: AB
       type(ScalarPreisach)                         :: SP
-      integer                                      :: var
-      
 
 ! CHAMP CROISSANT
-      if( var > 0 )then
+      if( SP%var > 0 )then
          calcDMDH = 2.0d0*
-     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEda )
+     &      Everett( SP%lastMax, SP%lastMin, AB%dEda )
 
 ! CHAMP DECROISSANT
-      elseif( var < 0 )then
+      elseif( SP%var < 0 )then
          calcDMDH = 2.0d0*
-     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEdb )
+     &      Everett( SP%lastMax, SP%lastMin, AB%dEdb )
 
 ! CHAMP STAGNAGNT
       else
          calcDMDH = 
-     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEda ) +
-     &      Everett( SP%prevMax(SP%n), SP%prevMin(SP%n), AB%dEdb )
+     &      Everett( SP%lastMax, SP%lastMin, AB%dEda ) +
+     &      Everett( SP%lastMax, SP%lastMin, AB%dEdb )
       endif
       
       return
@@ -1352,46 +1325,49 @@
 
 ! VARIABLES
       integer                                      :: i, a, b
-      double precision                             :: Msat, Mrem
-      double precision                             :: Ms1, c1, r1
-      double precision                             :: Ms2, c2, r2
-      double precision, dimension(-N2:N2)          :: Mp, Mm, Dm, F
-      double precision, dimension(-N2:N2)          :: dMp, dMm, dDm, dF
-
-! PARAMETRES
-      Ms1 = AB%BH1(1)
-      c1  = AB%BH1(2)
-      r1  = AB%BH1(3)
-      Ms2 = AB%BH2(1)
-      c2  = AB%BH2(2)
-      r2  = AB%BH2(3)
+      double precision                             :: K, C1, C2
+      double precision, dimension(-N2:N2)          :: Mp, dMp  = 0.0d0
+      double precision, dimension(-N2:N2)          :: Mm, dMm  = 0.0d0
+      double precision, dimension(-N2:N2)          :: DM, dDM  = 0.0d0 
+      double precision, dimension(-N2:N2)       :: Corr, dCorr = 0.0d0
+      double precision, dimension(-N2:N2)          :: F, dF    = 0.0d0
 
 ! CYCLE MAJEUR D'HYSTERESIS, IRREVERSIBILITE ET DERIVEES
-      do i = -N2, N2
-         Mp(i)  = Ms1*tanh(c1*AB%h(i)+r1) + Ms2*tanh(c2*AB%h(i)+r2)
-         dMp(i) = Ms1*c1*cosh(c1*AB%h(i)+r1)**(-2.0d0) + 
-     &            Ms2*c2*cosh(c2*AB%h(i)+r2)**(-2.0d0)
+      do i = 1, AB%n
+         Mp  = Mp + AB%a(i)*tanh( (AB%h+AB%c(i))/AB%b(i) )
+         dMp = dMp + AB%a(i)/AB%b(i)/
+     &         cosh( (AB%h+AB%c(i))/AB%b(i) )**2.0d0
          
-         Mm(i)  = Ms1*tanh(c1*AB%h(i)-r1) + Ms2*tanh(c2*AB%h(i)-r2)
-         dMm(i) = Ms1*c1*cosh(c1*AB%h(i)-r1)**(-2.0d0) + 
-     &            Ms2*c2*cosh(c2*AB%h(i)-r2)**(-2.0d0)
-
-         Dm(i)  = 0.5d0*(Mp(i) - Mm(i))
-         dDm(i) = 0.5d0*(dMp(i) - dMm(i))
+         Mm  = Mm + AB%a(i)*tanh( (AB%h-AB%c(i))/AB%b(i) )
+         dMm = dMm + AB%a(i)/AB%b(i)/
+     &         cosh( (AB%h-AB%c(i))/AB%b(i) )**2.0d0
       enddo
 
-! MAGNETISATION A SATURATION, A REMANENCE
-      Msat = Mm(N2)
-      Mrem = Dm(0)
+      DM  = 0.5d0*(Mp-Mm)
+      dDM = 0.5d0*(dMp-dMm)
+
+! CORRECTION A SATURATION
+      K  = 2.0d0*DM(N2)/(AB%Hsat*dDM(N2))
+      C2 = (1.0d0-K)/(AB%Hsat**2.0d0*(2.0d0*K-1.0d0))
+      C1 = DM(N2)/(AB%Hsat**2.0d0*(1.0d0+C2*AB%Hsat**2.0d0))
+      
+      do i = -N2, N2
+         Corr(i)  = C1*AB%h(i)**2.0d0*(1.0d0+C2*AB%h(i)**2.0d0)
+         dCorr(i) = 2.0d0*C1*AB%h(i)*(1.0d0+2.0d0*C2*AB%h(i)**2.0d0)
+      enddo
+
+      DM  = DM - Corr
+      dDM = dDM - dCorr
+
 
 ! CONSTRUCTION DE LA FONCTION D'INTERPOLATION ET SA DERIVEE
       do i = -N2, N2
          if( i >= 0 )then
-            F(i)  = Dm(i)*(Mp(i)-Msat-Mrem)/(Msat*Mrem)+1.0d0
-            dF(i) = (dDm(i)*(Mp(i)-Msat-Mrem)+dMp(i)*Dm(i))/(Msat*Mrem)
+            F(i)  = 1.0d0 - DM(i)/DM(0)
+            dF(i) = -dDM(i)/DM(0)
          else
-            F(i)  = Dm(i)*(Mm(i)+Msat+Mrem)/(Msat*Mrem)-1.0d0
-            dF(i) = (dDm(i)*(Mm(i)+Msat+Mrem)+dMm(i)*Dm(i))/(Msat*Mrem)
+            F(i)  = DM(i)/DM(0) - 1.0d0
+            dF(i) = dDM(i)/DM(0)
          endif
       enddo
 
@@ -1404,12 +1380,6 @@
                AB%E(a,b)    = 0.5d0*( Dm(a)*F(b) - Dm(b)*F(a) )   
                AB%dEda(a,b) = 0.5d0*( dDm(a)*F(b) - Dm(b)*dF(a) )
                AB%dEdb(a,b) = 0.5d0*( dDm(b)*F(a) - Dm(a)*dF(b) )
-
-            else
-               AB%E(a,b)    = 0.0d0
-               AB%dEda(a,b) = 0.0d0
-               AB%dEdb(a,b) = 0.0d0
-
             endif
          enddo
       enddo
@@ -1426,7 +1396,7 @@
 
 ! VARIABLES
       integer                                      :: a, b
-      double precision, dimension(-N2:N2,-N2:N2)   :: E3D
+      double precision, dimension(-N2:N2,-N2:N2)   :: E3D = 0.0d0
 
 ! CONVERSION DE LA FONCTION D'EVERETT
       do a = -N2, N2
@@ -1435,10 +1405,6 @@
          ! REECRITURE DE MAYERGOYZ 2003 FORMULE 3.168
                E3D(a,b) = 2.0d0*AB%E(a,b) + AB%h(a)*AB%dEda(a,b)
      &                     - AB%h(b)*AB%dEdb(a,b)
-
-            else
-               E3D(a,b) = 0.0d0
-
             endif
          enddo
       enddo

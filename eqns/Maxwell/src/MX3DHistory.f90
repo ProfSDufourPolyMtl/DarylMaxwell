@@ -1,16 +1,18 @@
+!======================================================================!
+! GESTION DE L'HISTORIQUE POUR L'HYSTERESIS
+! Maxime Tousignant, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
       module MX3DHistoryMod
 ! BRANCHEMENT AU(X) MODULE(S) NECESSAIRE(S)
       use ErrorMod
       use MX3DPreisachMod
       use ConstantMod
       implicit none
-
-!======================================================================!
-! Maxime Tousignant
-! mars 2016
-! maxime.tousignant@polymtl.ca
-!======================================================================!
-
+!----------------------------------------------------------------------!
+!                 VARIABLES, CONSTANTES ET STRUCTURES                  !
+!----------------------------------------------------------------------!
+ 
 !======================================================================!
 ! STRUCTURE DE DONNEES D'HISTORIQUE ELEMENTAIRE                        !
 !======================================================================!
@@ -28,7 +30,7 @@
       type(ElementHistory),dimension(:),allocatable   :: ElHist
 
 ! INFORMATIONS SUR LES MATERIAUX
-      character(len=32),dimension(:),allocatable   :: HistType
+      integer, dimension(:), allocatable           :: HistType
       logical, dimension(:), allocatable           :: recordHistory
 
 ! INFORMATIONS SUR LE MAILLAGE ET LA QUADRATURE
@@ -84,7 +86,7 @@
          return
       endif
       HD%recordHistory(1:nbMaterial) = .false.
-      HD%HistType(1:nbMaterial)      = ''
+      HD%HistType(1:nbMaterial)      = 0
 
 ! STRUCTURE D'HISTORIQUE PAR ELEMENT
       allocate( HD%ElHist(nbElement), stat=err )
@@ -173,9 +175,9 @@
 ! ARGUMENTS
       type(MXHistoryData), intent(inout)           :: HD
       integer, intent(in)                          :: material
-      character(len=*), intent(in)                 :: HistType
+      integer, intent(in)                          :: HistType
 
-      HD%HistType(material)      = trim(HistType)
+      HD%HistType(material)      = HistType
       HD%recordHistory(material) = .true.
 
       return
@@ -235,10 +237,10 @@
       endif
 
 ! INITIALISATION DE L'HISTORIQUE AUX POINTS DE GAUSS
-      select case(trim(HD%HistType(material)))
+      select case(HD%HistType(material))
 
    ! MODELE DE PREISACH 3D
-      case('PREISACH')
+      case(MX_PREISACH)
 
       ! ALLOCATION
          allocate( HD%ElHist(e)%VP(HD%nbQuad3D), stat=err)
@@ -263,7 +265,7 @@
          enddo
 
    ! OTHER HISTORY MODEL
-!       case('OTHERMODEL')
+!       case(MX_OTHERMODEL)
 
       case default
          err = INVALID_ARG_ERR()
@@ -305,10 +307,10 @@
       endif
 
 ! MISE A JOUR DE L'HISTORIQUE AUX POINTS DE GAUSS
-      select case(trim(HD%HistType(material)))
+      select case(HD%HistType(material))
 
    ! MODELE DE PREISACH 3D
-      case('PREISACH')
+      case(MX_PREISACH)
 
          do k = 1, HD%nbQuad3D
             call UpdateVectorPreisach( HD%ElHist(e)%VP(k), Hk(1:3,k),
@@ -323,7 +325,7 @@
          enddo
 
    ! OTHER HISTORY MODEL
-!       case('OTHERMODEL')
+!       case(MX_OTHERMODEL)
 
       case default
          err = INVALID_ARG_ERR()
@@ -364,10 +366,10 @@
       endif
 
 ! ECRITURE DE L'HISTORIQUE AUX POINTS DE GAUSS
-      select case(trim(HD%HistType(material)))
+      select case(HD%HistType(material))
 
    ! MODELE DE PREISACH 3D
-      case('PREISACH')
+      case(MX_PREISACH)
 
          do k = 1, HD%nbQuad3D
             call WriteVectorPreisach( HD%ElHist(e)%VP(k), err )
@@ -381,7 +383,7 @@
          enddo
 
    ! OTHER HISTORY MODEL
-!       case('OTHERMODEL')
+!       case(MX_OTHERMODEL)
 
       case default
          err = INVALID_ARG_ERR()
@@ -422,10 +424,10 @@
       endif
 
 ! LECTURE DE L'HISTORIQUE AUX POINTS DE GAUSS
-      select case(trim(HD%HistType(material)))
+      select case(HD%HistType(material))
 
    ! MODELE DE PREISACH 3D
-      case('PREISACH')
+      case(MX_PREISACH)
 
          do k = 1, HD%nbQuad3D
             call ReadVectorPreisach( HD%ElHist(e)%VP(k), err )
@@ -439,7 +441,7 @@
          enddo
 
    ! OTHER HISTORY MODEL
-!       case('OTHERMODEL')
+!       case(MX_OTHERMODEL)
 
       case default
          err = INVALID_ARG_ERR()

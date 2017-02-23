@@ -1,3 +1,8 @@
+!======================================================================!
+! SCHEMA DE DISCRETISATION TEMPOREL
+! Roland Rivard, Steven Dufour, Frederic Sirois
+! Juillet 2016
+!======================================================================!
       module TimeSchemeMod
       use ErrorMod
       use BlasAddonsMod
@@ -6,15 +11,14 @@
 ! NOTE :
 !       L'OPTION TSDMEM EST UN RECODAGE EN FORTRAN 90 DE L'ALGORITHME 
 !       TSD DE SUNDIALS QUI EST UN RECODAGE EN C DE L'ALGORITHME EN 
-!       FORTRAN 77 (PLEIN DE GOTO CACA) DE PETZOLD TSDMEM. BREF, C'EST 
-!       LA COPIE D'UNE COPIE => BOUM!!! 
+!       FORTRAN 77 DE PETZOLD TSDMEM.
 !       
 ! REMARQUE :
 !       JE NE METTRAI PAS PLEIN DE REFERENCES QUI N'EN FINISSENT PLUS.
 !       J'UTILISERAI SEULEMEMNT LE PREFIX TSDMEM OU TSD. 
 !       
 !       DARTH FORTRAN
-! 
+
 !----------------------------------------------------------------------!
 !                 VARIABLES, CONSTANTES ET STRUCTURES                  !
 !----------------------------------------------------------------------!
