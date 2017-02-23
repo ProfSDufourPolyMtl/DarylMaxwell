@@ -38,9 +38,10 @@
       double precision,dimension(3)                :: initMsat = 0.0d0
    ! CHAMP MAG A SATURATION
       double precision                             :: Hsat     = 0.0d0
-   ! PARAMETRES DE LA COURBE B-H (forme M+ = tanh((h+c)/b) )
-      integer                                      :: n        = 0
-      double precision,dimension(3)                :: a, b, c  = 0.0d0
+   ! PARAMETRES DE LA COURBE B-H
+      double precision,dimension(2)                :: Ms       = 0.0d0
+      double precision,dimension(2)                :: c        = 0.0d0
+      double precision,dimension(2)                :: r        = 0.0d0
    ! DISCRETISATION DU CHAMP MAG
       double precision,dimension(-N2:N2)           :: h        = 0.0d0
    ! PAS DE DISCRETISATION
@@ -98,6 +99,8 @@
       private
       type(ScalarPreisach),dimension(:),pointer    :: SP       => NULL()
       type(AlphaBeta), pointer                     :: AB       => NULL()
+      double precision, dimension(3,3)             :: dMdH0    = 0.0d0
+      double precision, dimension(3,3)             :: dMdH1    = 0.0d0
       logical                                      :: init     = .false.
       end type VectorPreisach
 !======================================================================!
@@ -111,6 +114,8 @@
       private                             :: calcDMDH
       private                             :: tempScalarPreisach
       private                             :: dynamicScalarPreisachHist
+      private                             :: ChiAnhyst
+      private                             :: DChiAnhyst
       private                             :: projNorm
 
       private                             :: Everett
@@ -138,8 +143,11 @@
       
 ! VARIABLES
       type(AlphaBeta), target                      :: AB
+      integer                                      :: EID
       integer                                      :: i, j
-      double precision, dimension(3)               :: Hs
+      double precision                             :: Ms1, c1, r1
+      double precision                             :: Ms2, c2, r2
+      double precision                             :: Mr
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -187,49 +195,51 @@
       mu0 = PQParam(1)
 
    ! DIRECTION INITIALE DE MAGNETISATION
-      AB%initMsat = PQParam(11:13)
+      AB%initMsat = PQParam(8:10)
 
    ! PARAMETRES DE LA COURBE B-H
-      AB%a(1) = PQParam(2)
-      AB%b(1) = PQParam(3)
-      AB%c(1) = PQParam(4)
-      AB%a(2) = PQParam(5)
-      AB%b(2) = PQParam(6)
-      AB%c(2) = PQParam(7)
-      AB%a(3) = PQParam(8)
-      AB%b(3) = PQParam(9)
-      AB%c(3) = PQParam(10)
-
-   ! DETERMINATION DU NOMBRE DE TANH ACTIVES
-      AB%n = 0
-      do i = 1, 3
-         if( AB%a(i)/=0.0d0 ) AB%n = AB%n + 1
-      enddo
-
-      if( AB%n==0 )then
-         err = FAILURE()
-         message = 'Parametres du modele de Preisach invalides'
-         call WriteErrMessage(err, from, message)
-         return
-      endif
+      Ms1 = PQParam(2)
+      c1  = PQParam(3)
+      r1  = PQParam(4)
+      Ms2 = PQParam(5)
+      c2  = PQParam(6)
+      r2  = PQParam(7)
 
 ! TRAITEMENT DES PARAMETRES DE LA COURBE B-H
 
    ! VERIFICATION DES PARAMETRES
-      do i = 1, AB%n
-         if( AB%b(i)<=0.0d0 .or. AB%c(i)<0.0d0 )then
-            err = FAILURE()
-            message = 'Parametres du modele de Preisach invalides'
-            call WriteErrMessage(err, from, message)
-            return
-         endif
-      enddo
+      if( (Ms1<=0.0d0 .or. c1<=0.0d0 .or. Ms2<0.0d0 .or. c2<0.0d0) .or.
+     &    (r1==0.0d0 .and. (Ms2==0.0d0 .or. c2==0.0d0 .or. r2==0.0d0))
+     &   )then
+         err = FAILURE()
+         message = 'Parametres du modele de Preisach invalides'
+         call WriteErrMessage(err, 'InitAlphaBeta', message)
+         return
+      endif
 
    ! LIMITE A SATURATION
-      do i = 1, AB%n
-         Hs(i) = 4.0d0*AB%b(i) + AB%c(i)
-      enddo
-      AB%Hsat = maxval(Hs)
+      if( Ms2==0.0d0 .or. c2==0.0d0 .or. r2==0.0d0 )then
+         AB%Hsat = (4.0d0+abs(r1))/c1
+      elseif( r1==0.0d0 )then
+         AB%Hsat = (4.0d0+abs(r2))/c2
+      else
+         AB%Hsat = max( (4.0d0+abs(r1))/c1, (4.0d0+abs(r2))/c2 )
+      endif
+
+   ! COURBE B-H SUPERIEURE (OU INFERIEURE -> SUPERIEURE)
+      Mr = Ms1*tanh(r1) + Ms2*tanh(r2)
+      if( Mr < 0.0d0 )then
+         r1 = -r1
+         r2 = -r2
+      endif
+
+   ! TRANSFERT DES PARAMETRES DANS AB
+      AB%Ms(1) = Ms1
+      AB%c(1)  = c1
+      AB%r(1)  = r1
+      AB%Ms(2) = Ms2
+      AB%c(2)  = c2
+      AB%r(2)  = r2
 
 ! VECTEUR ALPHA
       AB%dh = AB%Hsat/DBLN2
@@ -286,17 +296,13 @@
 
 ! DESALLOCATION DE ABDomains
       do material = 1, nbMaterial
-         if( associated(ABDomains(material)%AB) )then
-            if( isAlphaBetaInitialized(ABDomains(material)%AB) )then
-               ABDomains(material)%AB%init = .false.
-               deallocate(ABDomains(material)%AB)
-               nullify(ABDomains(material)%AB)
-            endif
+         if( isAlphaBetaInitialized(ABDomains(material)%AB) )then
+            ABDomains(material)%AB%init = .false.
+            deallocate(ABDomains(material)%AB)
+            nullify(ABDomains(material)%AB)
          endif
       enddo
       deallocate(ABDomains)
-
-
 
 ! DESALLOCATION DE SPtemp
       if( allocated(SPtemp%prevMax) )then
@@ -421,174 +427,20 @@
 !======================================================================!
 ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              !
 !======================================================================!
-      subroutine PreisachB( VP, H, B, err )
+      subroutine PreisachMu( VP, H, mu, Y, err )
       implicit none
 ! ARGUMENTS
 
       type(VectorPreisach), intent(inout)          :: VP
       double precision, dimension(3), intent(in)   :: H
-      double precision, dimension(3), intent(out)  :: B              
-      integer, intent(out)                         :: err
-
-! VARIABLES
-      integer                                      :: i
-      double precision                             :: muScal, normH
-
-! GESTION DES ERREURS
-      character(len=CST_BUFFLEN)                   :: from     = ''
-      character(len=CST_BUFFLEN)                   :: message  = ''
-
-! INITIALISATION
-      from    = 'PreisachB'
-      normH   = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
-      muScal  = mu0
-
-! VERIFICATION
-      if( .not. isVectorPreisachInitialized(VP) )then
-         message = 'Historique de Vector Preisach non initialise'
-         err = FAILURE()
-         call WriteErrMessage( err, from, message )
-        return
-      endif
-
-! EVALUATION DE LA PERMEABILITE REVERSIBLE
-      if( normH < epsilon(1.0d0) )then
-         do i = 1, VP%AB%n
-            muScal = muScal + VP%AB%a(i)/VP%AB%b(i)/
-     &         cosh(VP%AB%c(i)/VP%AB%b(i))**2.0d0
-         enddo
-      else
-         do i = 1, VP%AB%n
-            muScal = muScal + 0.5d0*VP%AB%a(i)/normH*(
-     &         tanh((normH+VP%AB%c(i))/VP%AB%b(i)) + 
-     &         tanh((normH-VP%AB%c(i))/VP%AB%b(i)) )       
-         enddo
-      endif
-
-! EVALUATION DE L'INDUCTION
-      B(1:3) = muScal*H(1:3)
-
-      err = OK()
-
-      return
-      end subroutine PreisachB
-!======================================================================!
-! CALCUL DE LA PERMEABILITE DIFFERENTIELLE                             !
-!======================================================================!
-      subroutine PreisachMu( VP, H, mu, err )
-      implicit none
-! ARGUMENTS
-
-      type(VectorPreisach), intent(inout)          :: VP
-      double precision, dimension(3), intent(in)   :: H
-      double precision, dimension(3,3), intent(out):: mu             
-      integer, intent(out)                         :: err
-
-! VARIABLES
-      integer                                      :: i
-      double precision                             :: muScal, normH
-
-! GESTION DES ERREURS
-      character(len=CST_BUFFLEN)                   :: from     = ''
-      character(len=CST_BUFFLEN)                   :: message  = ''
-
-! INITIALISATION
-      from    = 'PreisachMu'
-      normH   = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
-      muScal  = mu0
-
-! VERIFICATION
-      if( .not. isVectorPreisachInitialized(VP) )then
-         message = 'Historique de Vector Preisach non initialise'
-         err = FAILURE()
-         call WriteErrMessage( err, from, message )
-        return
-      endif
-
-! EVALUATION DE LA PERMEABILITE DIFFERENTIELLE REVERSIBLE
-      do i = 1, VP%AB%n
-         muScal = muScal + 0.5d0*VP%AB%a(i)/VP%AB%b(i)*(
-     &      cosh((normH+VP%AB%c(i))/VP%AB%b(i))**(-2.0d0) + 
-     &      cosh((normH-VP%AB%c(i))/VP%AB%b(i))**(-2.0d0) )  
-      enddo
-
-! CONSTRUCTION DU TENSEUR
-      mu(1,1:3) = (/ muScal , 0.0d0 , 0.0d0 /)
-      mu(2,1:3) = (/ 0.0d0 , muScal , 0.0d0 /)
-      mu(3,1:3) = (/ 0.0d0 , 0.0d0 , muScal /) 
-
-      err = OK()
-
-      return
-      end subroutine PreisachMu
-!======================================================================!
-! CALCUL DU GRADIENT DE LA PERMEABILITE DIFFERENTIELLE                 !
-!======================================================================!
-      subroutine DPreisachMu( VP, H, dmu, err )
-      implicit none
-! ARGUMENTS
-
-      type(VectorPreisach), intent(inout)          :: VP
-      double precision, dimension(3), intent(in)   :: H
-      double precision, dimension(3,3,3), intent(out) :: dmu             
-      integer, intent(out)                         :: err
-
-! VARIABLES
-      integer                                      :: i
-      double precision                             :: dmuScal, normH
-      double precision                             :: hbcp, hbcm
-
-! GESTION DES ERREURS
-      character(len=CST_BUFFLEN)                   :: from     = ''
-      character(len=CST_BUFFLEN)                   :: message  = ''
-      
-! INITIALISATION
-      from    = 'DPreisachMu'
-      normH   = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
-      dmuScal = 0.0d0
-
-! VERIFICATION
-      if( .not. isVectorPreisachInitialized(VP) )then
-         message = 'Historique de Vector Preisach non initialise'
-         err = FAILURE()
-         call WriteErrMessage( err, from, message )
-        return
-      endif
-
-! EVALUATION DU GRADIENT DE LA PERMEABILITE DIFFERENTIELLE REVERSIBLE
-      do i = 1, VP%AB%n
-         hbcp = (normH+VP%AB%c(i))/VP%AB%b(i)
-         hbcm = (normH-VP%AB%c(i))/VP%AB%b(i)
-         dmuScal = dmuScal - VP%AB%a(i)/VP%AB%b(i)**2.0d0*(
-     &      tanh(hbcp)*cosh(hbcp)**(-2.0d0) + 
-     &      tanh(hbcm)*cosh(hbcm)**(-2.0d0) )  
-      enddo
-
-! CONSTRUCTION DU TENSEUR
-      dmu(1:3,1:3,1:3) = 0.0d0
-      dmu(1,1,1) = dmuScal
-      dmu(2,2,2) = dmuScal
-      dmu(3,3,3) = dmuScal
-
-      err = OK()
-
-      return
-      end subroutine DPreisachMu
-!======================================================================!
-! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              !
-!======================================================================!
-      subroutine PreisachY( VP, H, Y, err )
-      implicit none
-! ARGUMENTS
-
-      type(VectorPreisach), intent(inout)          :: VP
-      double precision, dimension(3), intent(in)   :: H
+      double precision, dimension(3,3), intent(out):: mu
       double precision, dimension(3), intent(out)  :: Y              
       integer, intent(out)                         :: err
 
 ! VARIABLES
       integer                                      :: i
       double precision, dimension(nbLebQuad)       :: Hi
+      double precision                             :: muScal
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
@@ -606,7 +458,16 @@
         return
       endif
 
-! EVALUATION DU GRADIENT DE LA PARTIE IRREVERSIBLE
+! PARTIE REVERSIBLE --------------------------------------------------
+! CALCUL DE LA PERMEABILITE
+      muScal = mu0 + ChiAnhyst( VP%AB, H )
+
+! CONSTRUCTION DU TENSEUR
+      mu(1,1:3) = (/ muScal , 0.0d0 , 0.0d0 /)
+      mu(2,1:3) = (/ 0.0d0 , muScal , 0.0d0 /)
+      mu(3,1:3) = (/ 0.0d0 , 0.0d0 , muScal /) 
+
+! PARTIE IRREVERSIBLE ------------------------------------------------
 ! PROJECTION ET NORMALISATION DU CHAMP
       Hi = projNorm( VP%AB, H )
 
@@ -630,36 +491,39 @@
          endif
 
    ! AJOUT DE LA CONTRIBUTION AU VECTEUR DE MAGNETISATION IRREVERSIBLE
-         Y(1:3) = Y(1:3) + LebWeight(i)*LebCoord(i,1:3)*
-     &      calcM( VP%AB, SPtemp )
+         Y(1:3) = Y(1:3) 
+     &          + LebWeight(i)*LebCoord(i,1:3)*calcM( VP%AB, SPtemp )
 
       enddo
 
       err = OK()
 
       return
-      end subroutine PreisachY
+      end subroutine PreisachMu
 !======================================================================!
 ! CALCUL DE LA DENSITE DE FLUX MAGNETIQUE                              !
 !======================================================================!
-      subroutine DPreisachY( VP, H, dY, err )
+      subroutine DPreisachMu( VP, H, dmu, dY, err )
       implicit none
 ! ARGUMENTS
 
       type(VectorPreisach), intent(inout)          :: VP
       double precision, dimension(3), intent(in)   :: H
+      double precision, dimension(3,3,3), intent(out) :: dmu
       double precision, dimension(3,3), intent(out):: dY               
       integer, intent(out)                         :: err
 
 ! VARIABLES
       integer                                      :: i
+      double precision, dimension(nbLebQuad)       :: Hi
+      double precision                             :: dmuScal
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = ''
       character(len=CST_BUFFLEN)                   :: message  = ''
       
 ! INITIALISATION
-      from    = 'DPreisachY'
+      from    = 'DPreisachMu'
       dY(1:3,1:3) = 0.0d0
 
 ! VERIFICATION
@@ -670,13 +534,23 @@
         return
       endif
 
+! PARTIE REVERSIBLE --------------------------------------------------
+! CALCUL DE LA PERMEABILITE
+      dmuScal = DChiAnhyst( VP%AB, H )
 
-! EVALUATION DU GRADIENT DE LA PARTIE IRREVERSIBLE
+! CONSTRUCTION DU TENSEUR
+      dmu(1:3,1:3,1:3) = 0.0d0
+      dmu(1,1,1) = dmuScal
+      dmu(2,2,2) = dmuScal
+      dmu(3,3,3) = dmuScal
+
+
+! PARTIE IRREVERSIBLE ------------------------------------------------
 ! BOUCLE SUR LES ORIENTATIONS DE LA QUADRATURE DE LEBEDEV
       do i = 1, nbLebQuad
 
    ! AJOUT DE LA CONTRIBUTION AU GRADIENT
-         dY(1:3,1:3) = dY(1:3,1:3) + LebWeight(i)*LebTensor(i,1:3,1:3)*
+         dY = dY + LebWeight(i)*LebTensor(i,1:3,1:3)*
      &      calcDMDH( VP%AB, VP%SP(i) )
 
       enddo
@@ -684,7 +558,7 @@
       err = OK()
 
       return
-      end subroutine DPreisachY
+      end subroutine DPreisachMu
 !======================================================================!
 ! MISE A JOUR DE LA STRUCTURE CONTENANT L'HISTORIQUE                   !
 !======================================================================!
@@ -881,6 +755,93 @@
 
       return
       end function projNorm
+!======================================================================!
+! CALCUL DE LA PARTIE REVERSIBLE DE LA MAGNETISATION                   !
+!======================================================================!
+      function ChiAnhyst( AB, H )
+      implicit none
+      double precision                             :: ChiAnhyst
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision, dimension(3)               :: H
+
+! VARIABLES
+      integer                                      :: i
+      double precision                             :: normH, cH
+
+! INITIALISATION
+      normH = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+      ChiAnhyst = 0.0d0
+
+! APPROXIMATION LORSQUE LA NORME DE H TEND VERS 0
+      if( normH < epsilon(1.0d0) )then
+         do i = 1, 2
+            ChiAnhyst = ChiAnhyst +
+     &         AB%Ms(i)*AB%c(i)**(3.0d0)*cosh(AB%r(i))**(-2.0d0)*
+     &         (2.0d0*tanh(AB%r(i))**(2.0d0) - cosh(AB%r(i))**(-2.0d0))
+         enddo
+         ChiAnhyst = ChiAnhyst/3.0d0*normH*normH
+         do i = 1, 2
+            ChiAnhyst = ChiAnhyst +
+     &         AB%Ms(i)*AB%c(i)*cosh(AB%r(i))**(-2.0d0)
+         enddo
+
+! FORMULE DOUBLE TANH
+      else
+         do i = 1, 2
+            cH = AB%c(i)*normH
+            ChiAnhyst = ChiAnhyst +
+     &         AB%Ms(i)*( tanh(cH+AB%r(i)) + tanh(cH-AB%r(i)) )          
+         enddo
+         ChiAnhyst = 0.5d0*ChiAnhyst/normH
+
+      endif
+
+      return
+      end function ChiAnhyst
+!======================================================================!
+! CALCUL DU GRADIENT DE LA PARTIE REVERSIBLE DE LA MAGNETISATION       !
+!======================================================================!
+      function DChiAnhyst( AB, H )
+      implicit none
+      double precision                             :: DChiAnhyst
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision, dimension(3)               :: H
+
+! VARIABLES
+      integer                                      :: i
+      double precision                             :: normH, cH
+
+! INITIALISATION
+      normH = sqrt(H(1)*H(1) + H(2)*H(2) + H(3)*H(3))
+      DChiAnhyst = 0.0d0
+
+! APPROXIMATION LORSQUE LA NORME DE H TEND VERS 0
+      if( normH < epsilon(1.0d0) )then
+         do i = 1, 2
+            DChiAnhyst = DChiAnhyst +
+     &         AB%Ms(i)*AB%c(i)**(3.0d0)*cosh(AB%r(i))**(-2.0d0)*
+     &         (2.0d0*tanh(AB%r(i))**(2.0d0) - cosh(AB%r(i))**(-2.0d0))
+         enddo
+         DChiAnhyst = DChiAnhyst*2.0d0/3.0d0*normH
+
+      
+! FORMULE DOUBLE TANH
+      else
+         do i = 1, 2
+            cH = AB%c(i)*normH
+            DChiAnhyst = DChiAnhyst +
+     &         AB%Ms(i)*( AB%c(i)*( cosh(cH+AB%r(i))**(-2.0d0) +
+     &         cosh(cH-AB%r(i))**(-2.0d0) ) - ( tanh(cH+AB%r(i)) +
+     &         tanh(cH-AB%r(i)) )/normH )
+         enddo
+         DChiAnhyst = 0.5d0*DChiAnhyst/normH
+
+      endif
+
+      return
+      end function DChiAnhyst
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -1325,49 +1286,46 @@
 
 ! VARIABLES
       integer                                      :: i, a, b
-      double precision                             :: K, C1, C2
-      double precision, dimension(-N2:N2)          :: Mp, dMp  = 0.0d0
-      double precision, dimension(-N2:N2)          :: Mm, dMm  = 0.0d0
-      double precision, dimension(-N2:N2)          :: DM, dDM  = 0.0d0 
-      double precision, dimension(-N2:N2)       :: Corr, dCorr = 0.0d0
-      double precision, dimension(-N2:N2)          :: F, dF    = 0.0d0
+      double precision                             :: Msat, Mrem
+      double precision                             :: Ms1, c1, r1
+      double precision                             :: Ms2, c2, r2
+      double precision, dimension(-N2:N2)          :: Mp, Mm, Dm, F
+      double precision, dimension(-N2:N2)          :: dMp, dMm, dDm, dF
+
+! PARAMETRES
+      Ms1 = AB%Ms(1)
+      c1  = AB%c(1)
+      r1  = AB%r(1)
+      Ms2 = AB%Ms(2)
+      c2  = AB%c(2)
+      r2  = AB%r(2)
 
 ! CYCLE MAJEUR D'HYSTERESIS, IRREVERSIBILITE ET DERIVEES
-      do i = 1, AB%n
-         Mp  = Mp + AB%a(i)*tanh( (AB%h+AB%c(i))/AB%b(i) )
-         dMp = dMp + AB%a(i)/AB%b(i)/
-     &         cosh( (AB%h+AB%c(i))/AB%b(i) )**2.0d0
-         
-         Mm  = Mm + AB%a(i)*tanh( (AB%h-AB%c(i))/AB%b(i) )
-         dMm = dMm + AB%a(i)/AB%b(i)/
-     &         cosh( (AB%h-AB%c(i))/AB%b(i) )**2.0d0
-      enddo
-
-      DM  = 0.5d0*(Mp-Mm)
-      dDM = 0.5d0*(dMp-dMm)
-
-! CORRECTION A SATURATION
-      K  = 2.0d0*DM(N2)/(AB%Hsat*dDM(N2))
-      C2 = (1.0d0-K)/(AB%Hsat**2.0d0*(2.0d0*K-1.0d0))
-      C1 = DM(N2)/(AB%Hsat**2.0d0*(1.0d0+C2*AB%Hsat**2.0d0))
-      
       do i = -N2, N2
-         Corr(i)  = C1*AB%h(i)**2.0d0*(1.0d0+C2*AB%h(i)**2.0d0)
-         dCorr(i) = 2.0d0*C1*AB%h(i)*(1.0d0+2.0d0*C2*AB%h(i)**2.0d0)
+         Mp(i)  = Ms1*tanh(c1*AB%h(i)+r1) + Ms2*tanh(c2*AB%h(i)+r2)
+         dMp(i) = Ms1*c1*cosh(c1*AB%h(i)+r1)**(-2.0d0) + 
+     &            Ms2*c2*cosh(c2*AB%h(i)+r2)**(-2.0d0)
+         
+         Mm(i)  = Ms1*tanh(c1*AB%h(i)-r1) + Ms2*tanh(c2*AB%h(i)-r2)
+         dMm(i) = Ms1*c1*cosh(c1*AB%h(i)-r1)**(-2.0d0) + 
+     &            Ms2*c2*cosh(c2*AB%h(i)-r2)**(-2.0d0)
+
+         Dm(i)  = 0.5d0*(Mp(i) - Mm(i))
+         dDm(i) = 0.5d0*(dMp(i) - dMm(i))
       enddo
 
-      DM  = DM - Corr
-      dDM = dDM - dCorr
-
+! MAGNETISATION A SATURATION, A REMANENCE
+      Msat = Mm(N2)
+      Mrem = Dm(0)
 
 ! CONSTRUCTION DE LA FONCTION D'INTERPOLATION ET SA DERIVEE
       do i = -N2, N2
          if( i >= 0 )then
-            F(i)  = 1.0d0 - DM(i)/DM(0)
-            dF(i) = -dDM(i)/DM(0)
+            F(i)  = 1.0d0 - Dm(i)/Mrem
+            dF(i) = -dDm(i)/Mrem
          else
-            F(i)  = DM(i)/DM(0) - 1.0d0
-            dF(i) = dDM(i)/DM(0)
+            F(i)  = Dm(i)/Mrem - 1.0d0
+            dF(i) = dDm(i)/Mrem
          endif
       enddo
 
@@ -1380,6 +1338,12 @@
                AB%E(a,b)    = 0.5d0*( Dm(a)*F(b) - Dm(b)*F(a) )   
                AB%dEda(a,b) = 0.5d0*( dDm(a)*F(b) - Dm(b)*dF(a) )
                AB%dEdb(a,b) = 0.5d0*( dDm(b)*F(a) - Dm(a)*dF(b) )
+
+            else
+               AB%E(a,b)    = 0.0d0
+               AB%dEda(a,b) = 0.0d0
+               AB%dEdb(a,b) = 0.0d0
+
             endif
          enddo
       enddo
@@ -1396,7 +1360,7 @@
 
 ! VARIABLES
       integer                                      :: a, b
-      double precision, dimension(-N2:N2,-N2:N2)   :: E3D = 0.0d0
+      double precision, dimension(-N2:N2,-N2:N2)   :: E3D
 
 ! CONVERSION DE LA FONCTION D'EVERETT
       do a = -N2, N2
@@ -1405,6 +1369,10 @@
          ! REECRITURE DE MAYERGOYZ 2003 FORMULE 3.168
                E3D(a,b) = 2.0d0*AB%E(a,b) + AB%h(a)*AB%dEda(a,b)
      &                     - AB%h(b)*AB%dEdb(a,b)
+
+            else
+               E3D(a,b) = 0.0d0
+
             endif
          enddo
       enddo

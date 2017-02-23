@@ -73,16 +73,14 @@
 ! INDUCTION MAGNETIQUE
       double precision,dimension(:,:),pointer      :: Bk       => NULL()
       double precision,dimension(:,:),pointer      :: dBkdt    => NULL()
+      double precision,dimension(:,:,:),pointer    :: B0       => NULL()
+      double precision,dimension(:,:,:),pointer    :: dB0dt    => NULL()
 
-! PERMEABILITE DIFFERENTIELL
+! PERMEABILITE
       double precision,dimension(:,:,:),pointer    :: muk      => NULL()
       double precision,dimension(:,:,:,:),pointer  :: dmuk     => NULL()
-
-! PARTIE IRREVERSIBLE
       double precision,dimension(:,:),pointer      :: Yk       => NULL()
       double precision,dimension(:,:,:),pointer    :: dYk      => NULL()
-      double precision,dimension(:,:,:),pointer    :: Y0       => NULL()
-      double precision,dimension(:,:,:),pointer    :: dY0dt    => NULL()
 
 ! RESISTIVITE   
       double precision,dimension(:,:,:),pointer    :: rhok     => NULL()       
@@ -325,9 +323,11 @@
       allocate(MXE%Bk(3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%dBkdt(3,MAXQUAD),stat=err)
 
+      if(err==0) allocate(MXE%B0(nbElement,3,MXE%nbQuad3D),stat=err)
+      if(err==0) allocate(MXE%dB0dt(nbElement,3,MXE%nbQuad3D),stat=err)
+
       if(err==0) allocate(MXE%muk(3,3,MAXQUAD),stat=err)
       if(err==0) allocate(MXE%dmuk(3,3,3,MAXQUAD),stat=err)
-
       if(err==0) allocate(MXE%Yk(3,MAXQUAD),stat=err)               
       if(err==0) allocate(MXE%dYk(3,3,MAXQUAD),stat=err)            
       
@@ -417,6 +417,10 @@
             call WriteErrMessage( err, from, message )
          endif  
 
+   ! INITIALISATION DE LA DERIVEE DE B
+         MXE%B0      = 0.0d0
+         MXE%dB0dt   = 0.0d0
+
 !   INITIALISATION DES MATERIAUX
          MXE%activeMat = .false.
 
@@ -453,21 +457,6 @@
                call InitializeElHist( HD, material, e, err )
             endif
          enddo
-
-   ! ALLOCATION POUR LE CALCUL DE LA DERIVEE TEMPORELLE
-         allocate(MXE%Y0(nbElement,3,MXE%nbQuad3D),stat=err)
-         if(err==0) 
-     &   allocate(MXE%dY0dt(nbElement,3,MXE%nbQuad3D),stat=err)
-         if(err /= 0) then 
-            err = MEMORY_ERR()
-            message = 'memoire insuffisante'
-            call WriteErrMessage(err, from, message)
-            return
-         endif
-   ! INITIALISATION
-         MXE%Y0      = 0.0d0
-         MXE%dY0dt   = 0.0d0
-
       endif
 
 ! IMPRESSION DES VARIABLES OPTIONNELLES
@@ -552,14 +541,13 @@
       deallocate(MXE%Bk)
       deallocate(MXE%dBkdt)
 
+      deallocate(MXE%B0)
+      deallocate(MXE%dB0dt)
+
       deallocate(MXE%muk)
       deallocate(MXE%dmuk)
-
-      deallocate(MXE%Yk)
+      deallocate(MXE%Yk)                                        
       deallocate(MXE%dYk)
-
-      if( associated(MXE%Y0) )    deallocate(MXE%Y0)
-      if( associated(MXE%dY0dt) ) deallocate(MXE%dY0dt)
 
       deallocate(MXE%rhok)
       deallocate(MXE%drhok)
@@ -586,14 +574,13 @@
       nullify(MXE%Bk)
       nullify(MXE%dBkdt)
 
+      nullify(MXE%B0)
+      nullify(MXE%dB0dt)
+
       nullify(MXE%muk)
       nullify(MXE%dmuk)
-
       nullify(MXE%Yk)
       nullify(MXE%dYk)
-
-      nullify(MXE%Y0)
-      nullify(MXE%dY0dt)
 
       nullify(MXE%rhok)
       nullify(MXE%drhok) 
@@ -882,71 +869,78 @@
          HNBELDOF = getVarNBELDOF(MXE%ED,'H',err)
 
 ! LES COEFFICIENTS 
-         call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, SOL,MXE%H, err )
+         call getElVarCoef(MXE%ED,'H',MXE%elNumbr,SOL,MXE%H,err)
          
 ! TRANSFORMATION DES INTERPOLANTS
-         call evalBkVI( MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err )
+         call evalBkVI(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
 !          call evalBkVIGrad(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
-         call evalBkVICurl( MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err )
+         call evalBkVICurl(MXE%HVI, MXE%BkMat, MXE%elEdgeSign, err)
 
-         call getBkVI( MXE%HVI, MXE%BkPsiH, err )
+         call getBkVI(MXE%HVI, MXE%BkPsiH, err)
 !          call getBkVIGrad(MXE%HVI, MXE%BkGradPsiH, err)
-         call getBkVICurl( MXE%HVI, MXE%BkCurlPsiH, err )
+         call getBkVICurl(MXE%HVI, MXE%BkCurlPsiH, err)
 
-         MXE%nbPsiH = getNbVI( MXE%HVI )
+         MXE%nbPsiH = getNbVI(MXE%HVI)
 
-! CAS TRANSITOIRE
-         if(MXE%unsteady)then
-            call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, dSOLdt, 
-     &         MXE%dHdt, err )
+! ! CAS TRANSITOIRE
+!          if(MXE%unsteady)then
+!             call getElVarCoef
+!      &      (
+!      &      MXE%ED,'H',MXE%elNumbr,dSOLdt,MXE%dHdt,err
+!      &      )
 
-! INTERPOLATION DE LA DERIVEE 
-            call InterpBkVI( MXE%HVI, MXE%dHdt, MXE%dHkdt, err )
-         endif
+! ! INTERPOLATION DE LA DERIVEE 
+!             call InterpBkVI(MXE%HVI,MXE%dHdt,MXE%dHkdt,err)
+!          endif
 
 ! INTERPOLATION DE h EN TOUT POINT DE Quad
-         call InterpBkVI( MXE%HVI, MXE%H, MXE%Hk, err )
+         call InterpBkVI(MXE%HVI, MXE%H, MXE%Hk, err)
 
 ! INTERPOLATION DE CURLH EN TOUT POINT DE Quad
-         call InterpBkVICurl( MXE%HVI, MXE%H, MXE%CurlHk, err )
+         call InterpBkVICurl(MXE%HVI,MXE%H,MXE%CurlHk,err)
       endif
       
 !----------------------------------------------------------------------!
 !                   LES MULTIPLICATEURS DE LAGRANGE
-      if( getVarDOF( MXE%ED, 'L', err ) > 0)then           
-         LNBELDOF = getVarNBELDOF( MXE%ED, 'L', err )
+      if(getVarDOF(MXE%ED, 'L', err) > 0)then           
+         LNBELDOF = getVarNBELDOF(MXE%ED,'L',err)
 ! LES COEFFICIENTS 
-         call getElVarCoef( MXE%ED, 'L', MXE%elNumbr, SOL, MXE%L, err )
+         call getElVarCoef(MXE%ED,'L',MXE%elNumbr,SOL,MXE%L,err)
 
 ! TRANSFORMATION DES INTERPOLANTS
-         call getNI( MXE%LNI, MXE%PhiL, err )
-         call evalBkNIGrad( MXE%LNI, MXE%BkMat, err )
-         call getBkNIGrad( MXE%LNI, MXE%BkGradPhiL, err )
-         MXE%nbPhiL = getNbNI( MXE%LNI )
+         call getNI(MXE%LNI, MXE%PhiL, err)
+         call evalBkNIGrad(MXE%LNI, MXE%BkMat, err)
+         call getBkNIGrad(MXE%LNI, MXE%BkGradPhiL, err)
+         MXE%nbPhiL = getNbNI(MXE%LNI)
       endif      
       
 !----------------------------------------------------------------------!
 !                       PRORIETES PHYSIQUES 
 
-      material = getMeshElTag( MXE%MD, e, err )
+      material = getMeshElTag(MXE%MD,e,err)
 
 ! LA PERMEABILITE
       call MXPermeability( MXE%PD, material, e, MXE%nbQuad3D, MXE%Hk, 
-     &   MXE%muk, MXE%dmuk, diff, err )
+     &   MXE%muk, MXE%dmuk, MXE%Yk, MXE%dYk, diff, err )
 
-! L'IRREVERSIBILITE
-      call MXIrreversibility( MXE%PD, material, e, MXE%nbQuad3D, MXE%Hk, 
-     &   MXE%Yk, MXE%dYk, diff, err )
+! L'INDUCTION
+      call MXFluxDensity( MXE%nbQuad3D, MXE%Hk, MXE%muk, MXE%Yk, 
+     &   MXE%Bk, err )  
 
 ! LA RESISTIVITE
-      call MXResistivity( MXE%PD, material, MXE%nbPsiH, MXE%nbQuad3D,
-     &   MXE%HVI, MXE%Hk, MXE%CurlHk, MXE%rhok, MXE%drhok, diff, err )
+      call MXResistivity( MXE%PD, material, MXE%nbQuad3D, MXE%Hk,
+     &   MXE%CurlHk, MXE%rhok, err )
+      
+      if(diff)then                                                         ! A ENLEVER DANS LA PROCHAINE VERSION
+         call MXDResistivity( MXE%PD, material, MXE%nbPsiH,
+     &      MXE%nbQuad3D, MXE%HVI, MXE%Hk, MXE%CurlHk, MXE%drhok, err )
+      endif
 
 ! REMISE A ZERO DE LA MATRICE ET DU MEMBRE DE DROITE ELEMENTAIRE  
       do i = 1, NBELDOF
-         call DZEROS( NBELDOF, MXE%elMat(1:NBELDOF,i) )
+         call DZEROS(NBELDOF, MXE%elMat(1:NBELDOF,i))
       enddo
-      call DZEROS( NBELDOF, MXE%elRHS )
+      call DZEROS(NBELDOF, MXE%elRHS)
 
       err = OK()
       return
@@ -1002,8 +996,7 @@
       if(MXE%unsteady) then
 
    ! LA DERIVEE TEMPORELLE DE B
-      call MXETimeDiffBk( MXE, e, SOLCj, MXE%dHkdt, MXE%muk, MXE%Yk,
-     &   MXE%dBkdt, err )
+      call MXETimeDiffBk( MXE, e, SOLCj, MXE%Bk, MXE%dBkdt, err )
 
          call VectMassH
      &   (
@@ -1215,8 +1208,8 @@
 !                                                                      !
 !======================================================================!
       subroutine MXEWriteSolution
-     &  ( MXE, filename, maxTimeStep, iterNb, time, dt, SOL, dSOLdt,
-     &    SOLCj, err, restart )
+     &  ( MXE, filename, maxTimeStep, iterNb, time, dt, SOL, SOLCj,
+     &    err, restart )
       implicit none 
 ! ARGUMENT(S)
       type(MXEData), intent(inout)                 :: MXE
@@ -1226,7 +1219,6 @@
       double precision, intent(in)                 :: time
       double precision, intent(in)                 :: dt
       double precision, dimension(:), intent(in)   :: SOL
-      double precision, dimension(:), intent(in)   :: dSOLdt
       double precision, intent(in)                 :: SOLCj
       integer, intent(out)                         :: err
       logical, optional                            :: restart
@@ -1382,15 +1374,6 @@
 
          ! INTERPOLATION DE CURLH EN TOUT POINT DE Quad
                call InterpBkVICurl(MXE%HVI,MXE%H,MXE%CurlHk,err)
-
-         ! INTERPOLATION DE LA DERIVEE 
-               if( MXE%unsteady )then
-                  call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, dSOLdt,
-     &               MXE%dHdt, err )
-
-                  call InterpBkVI( MXE%HVI, MXE%dHdt, MXE%dHkdt, err )
-               endif
-
             endif
 
         
@@ -1464,14 +1447,12 @@
 
 ! LA DENSITE DE FLUX MAGNETIQUE
             if( MXE%OptVar(2) )then
-               call MXFluxDensity( MXE%PD, material, e, MXE%nbQuad3D,
-     &            MXE%Hk, MXE%Bk, err )
+               call MXPermeability( MXE%PD, material, e, MXE%nbQuad3D,
+     &            MXE%Hk, MXE%muk, MXE%dmuk, MXE%Yk, MXE%dYk, .false.,
+     &            err )
 
-         ! AJOUT DE LA PARTIE IRREVERSIBLE
-               call MXIrreversibility( MXE%PD, material, e, 
-     &            MXE%nbQuad3D, MXE%Hk, MXE%Yk, MXE%dYk, .false., err )
-
-                  MXE%Bk = MXE%Bk + MXE%Yk
+               call MXFluxDensity( MXE%nbQuad3D, MXE%Hk, MXE%muk,
+     &            MXE%Yk, MXE%Bk, err )
 
 ! COMPOSANTE 1            
 ! INTEGRATION
@@ -1550,9 +1531,8 @@
             if(MXE%OptVar(4))then
 
    ! PERTES JOULE
-               call MXResistivity( MXE%PD, material,0, MXE%nbQuad3D,
-     &            MXE%HVI, MXE%Hk, MXE%CurlHk, MXE%rhok, MXE%drhok,
-     &            .false., err )
+               call MXResistivity( MXE%PD, material, MXE%nbQuad3D,
+     &            MXE%Hk, MXE%CurlHk, MXE%rhok, err )
 
       ! INTEGRATION SUR L'ELEMENT
                do k = 1, MXE%nbQuad3D
@@ -1566,31 +1546,28 @@
                enddo
 
    ! PERTES HYSTERESIS
-               if( MXE%unsteady )then
+               if( .not. MXE%OptVar(2) )then
+            ! ON APPELLE PAS EN DOUBLE
                   call MXPermeability( MXE%PD, material, e, 
-     &               MXE%nbQuad3D, MXE%Hk, MXE%muk, MXE%dmuk, .false.,
-     &               err )
+     &               MXE%nbQuad3D, MXE%Hk, MXE%muk, MXE%dmuk, 
+     &               MXE%Yk, MXE%dYk, .false., err )
 
-         ! PARTIE IRREVERSIBLE (ON APPELLE PAS EN DOUBLE)
-                  if( .not. MXE%OptVar(2) )then
-                     call MXIrreversibility( MXE%PD, material, e, 
-     &                  MXE%nbQuad3D, MXE%Hk, MXE%Yk, MXE%dYk, .false., 
-     &                  err )
-                  endif
-
-         ! DERIVEE DE B
-                  call MXETimeDiffBk( MXE, e, SOLCj, MXE%dHkdt, MXE%muk, 
-     &               MXE%Yk, MXE%dBkdt, err )
-
-         ! INTEGRATION SUR L'ELEMENT
-                  do k = 1, MXE%nbQuad3D
-                     do i = 1, 3
-                        MXE%HystLoss(material) = MXE%HystLoss(material)
-     &                     + MXE%Hk(i,k)*MXE%dBkdt(i,k)*MXE%weight3D(k)
-     &                        *MXE%absJac3D
-                     enddo
-                  enddo
+                  call MXFluxDensity( MXE%nbQuad3D, MXE%Hk, MXE%muk,
+     &               MXE%Yk, MXE%Bk, err )
                endif
+
+      ! DERIVEE DE B
+               call MXETimeDiffBk( MXE, e, SOLCj, MXE%Bk, MXE%dBkdt,
+     &            err )
+
+      ! INTEGRATION SUR L'ELEMENT
+               do k = 1, MXE%nbQuad3D
+                  do i = 1, 3
+                     MXE%HystLoss(material) = MXE%HystLoss(material) +
+     &                  MXE%Hk(i,k)*MXE%dBkdt(i,k)*
+     &                  MXE%weight3D(k)*MXE%absJac3D
+                  enddo
+               enddo
 
             endif
 
@@ -1621,12 +1598,12 @@
 
       endif
 
-! ! DEBUG
-!       open( unit=IOS_DEBUG, file='debug.txt', status='old',
-!      &   position='append' )
-!       write(IOS_DEBUG,'(3E23.16)') MXE%dBkdt(1,1), MXE%dBkdt(2,1),
-!      &                             MXE%dBkdt(3,1)
-!       close(IOS_DEBUG)
+! DEBUG
+      open( unit=IOS_DEBUG, file='debug.txt', status='old',
+     &   position='append' )
+      write(IOS_DEBUG,'(3E23.16)') MXE%dBkdt(1,1), MXE%dBkdt(2,1),
+     &                             MXE%dBkdt(3,1)
+      close(IOS_DEBUG)
 
 ! AUTRES DONNEES NECESSAIRES AU REDEMARRAGE (NON LUES PAR LE POSTPROC)  
 ! RECUPERATION DES PAS DE TEMPS COURANTS   
@@ -1878,10 +1855,10 @@
 ! NOUVELLE SIMULATION
       if(.not. RESTART)then
 
-!    ! DEBUG
-!          open( unit=IOS_DEBUG, file='debug.txt', status='replace' )
-!          write(IOS_DEBUG,'(a16)') 'Test'
-!          close(IOS_DEBUG)
+   ! DEBUG
+         open( unit=IOS_DEBUG, file='debug.txt', status='replace' )
+         write(IOS_DEBUG,'(a16)') 'Test'
+         close(IOS_DEBUG)
 
 ! ECRITURE DE L'EN-TETE DU FICHIER DE PERTES
       if(MXE%OptVar(4))then 
@@ -2045,50 +2022,35 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine MXETimeDiffBk( MXE, e, cj, dHkdt, muk, Yk, dBkdt, err )
+      subroutine MXETimeDiffBk( MXE, e, cj, Bk, dBkdt, err )
       implicit none
 ! ARGUMENTS
-      type(MXEData), intent(in)                       :: MXE
-      integer, intent(in)                             :: e
-      double precision, intent(in)                    :: cj
-      double precision, dimension(:,:), intent(in)    :: dHkdt
-      double precision, dimension(:,:,:), intent(in)  :: muk 
-      double precision, dimension(:,:), intent(in)    :: Yk               
-      double precision, dimension(:,:), intent(out)   :: dBkdt
-      integer, intent(out)                            :: err
+      type(MXEData), intent(in)                    :: MXE
+      integer, intent(in)                          :: e
+      double precision, intent(in)                 :: cj
+      double precision, dimension(:,:), intent(in) :: Bk                
+      double precision, dimension(:,:), intent(out):: dBkdt
+      integer, intent(out)                         :: err
 
 ! VARIABLES
       integer                                      :: k
-      integer                                      :: i
 
-! PARTIE REVERSIBLE
       do k = 1, MXE%nbQuad3D
-         do i = 1, 3
-            dBkdt(i,k) = muk(i,1,k)*dHkdt(1,k)
-     &                 + muk(i,2,k)*dHkdt(2,k)
-     &                 + muk(i,3,k)*dHkdt(3,k)
-         enddo
-      enddo
-
-! PARTIE IRREVERSIBLE
-      if( useHistory(MXE%HD) )then
-         do k = 1, MXE%nbQuad3D
-            dBkdt(1:3,k) = dBkdt(1:3,k) + MXE%dY0dt(e,1:3,k)
-     &                   + cj*( Yk(1:3,k) - MXE%Y0(e,1:3,k) )
-         enddo 
-      endif
+         dBkdt(1:3,k) = MXE%dB0dt(e,1:3,k) +
+     &      cj*( Bk(1:3,k) - MXE%B0(e,1:3,k) )
+      enddo 
 
       return
       end subroutine MXETimeDiffBk
 !======================================================================!
 !                                                                      !
 !======================================================================! 
-       subroutine MXETimeSchemePredictY( MXE, H0, Hp0, err )
+       subroutine MXETimeSchemePredictB( MXE, y0, yp0, err )
       implicit none 
 ! ARGUMENTS
       type(MXEData) , intent(inout)                   :: MXE
-      double precision, dimension(:), intent(in)      :: H0
-      double precision, dimension(:), intent(in)      :: Hp0
+      double precision, dimension(:), intent(in)      :: y0
+      double precision, dimension(:), intent(in)      :: yp0
       integer, intent(out)                            :: err
 
 ! VARIABLES
@@ -2101,18 +2063,11 @@
       character(len=CST_BUFFLEN)                   :: message = ''     
       
 ! INITIALISATION
-      from = 'MXETimeSchemePredictY'
-
-! VERIFICATION
-      if( .not. useHistory(MXE%HD) )then
-         err = OK()
-         return
-      endif
-
+      from = 'MXETimeSchemePredictB'   
+      
       nbElement  = getMeshNbElement( MXE%MD, err )
 
-! MISE A JOUR DE LA DERIVEE TEMPORELLE DE LA PARTIE IRREVERSIBLE DE
-! L'INDUCTION A L'ITERATION 0
+! MISE A JOUR DE LA DERIVEE TEMPORELLE DE B A L'ITERATION 0
       if( MXE%adapt )then
 
          do e = 1, nbElement
@@ -2127,10 +2082,10 @@
      &            EdgeVectSign( MXE%ED, MXE%elVertInd )
 
          ! LES COEFFICIENTS 
-               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, H0,
+               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, y0,
      &            MXE%H, err )
 
-               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, Hp0, 
+               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, yp0, 
      &            MXE%dHdt, err )
 
 
@@ -2145,17 +2100,25 @@
 
             endif
 
-      ! CALCUL DE L'IRREVERSIBILITE 
-            call MXIrreversibility( MXE%PD, material, e, MXE%nbQuad3D,
-     &         MXE%Hk, MXE%Y0(e,1:3,1:MXE%nbQuad3D), MXE%dYk, .true.,
+      ! CALCUL DE LA PERMEABILITE ET DU GRADIENT 
+            call MXPermeability( MXE%PD, material, e, MXE%nbQuad3D,
+     &         MXE%Hk, MXE%muk, MXE%dmuk, MXE%Yk, MXE%dYk, .true.,
      &         err )
+
+      ! CALCUL DE L'INDUCTION
+            call MXFluxDensity( MXE%nbQuad3D, MXE%Hk, MXE%muk, MXE%Yk,
+     &         MXE%B0(e,1:3,1:MXE%nbQuad3D), err )
 
       ! CALCUL DE LA DERIVEE TEMPORELLE INITIALE
             do k = 1, MXE%nbQuad3D
+               dmuHk = MXE%dmuk(1,1:3,1:3,k)*MXE%Hk(1,k)
+     &               + MXE%dmuk(2,1:3,1:3,k)*MXE%Hk(2,k)
+     &               + MXE%dmuk(3,1:3,1:3,k)*MXE%Hk(3,k) 
                do i = 1, 3
-                  MXE%dY0dt(e,i,k) = MXE%dYk(i,1,k)*MXE%dHkdt(1,k)
-     &                             + MXE%dYk(i,2,k)*MXE%dHkdt(2,k)
-     &                             + MXE%dYk(i,3,k)*MXE%dHkdt(3,k)
+                  MXE%dB0dt(e,i,k) = 
+     &         MXE%dHkdt(1,k)*(dmuHk(i,1)+MXE%muk(i,1,k)+MXE%dYk(i,1,k))
+     &       + MXE%dHkdt(2,k)*(dmuHk(i,2)+MXE%muk(i,2,k)+MXE%dYk(i,2,k))
+     &       + MXE%dHkdt(3,k)*(dmuHk(i,3)+MXE%muk(i,3,k)+MXE%dYk(i,3,k))
                enddo
             enddo
 
@@ -2176,7 +2139,7 @@
      &            EdgeVectSign( MXE%ED, MXE%elVertInd )
 
          ! LES COEFFICIENTS 
-               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, -Hp0,
+               call getElVarCoef( MXE%ED, 'H', MXE%elNumbr, -yp0,
      &            MXE%H, err )
 
          ! TRANSFORMATION DES INTERPOLANTS
@@ -2187,22 +2150,26 @@
 
             endif
 
-      ! CALCUL DE L'IRREVERSIBILITE 
-            call MXIrreversibility( MXE%PD, material, e, MXE%nbQuad3D,
-     &         MXE%Hk, MXE%Y0(e,1:3,1:MXE%nbQuad3D), MXE%dYk, .false.,
+      ! CALCUL DE LA PERMEABILITE
+            call MXPermeability( MXE%PD, material, e, MXE%nbQuad3D,
+     &         MXE%Hk, MXE%muk, MXE%dmuk, MXE%Yk, MXE%dYk, .false.,
      &         err )
+
+      ! CALCUL DE L'INDUCTION
+            call MXFluxDensity( MXE%nbQuad3D, MXE%Hk, MXE%muk, MXE%Yk,
+     &         MXE%B0(e,1:3,1:MXE%nbQuad3D), err )
 
          enddo
 
    ! LE TERME DE DERIVEE TEMPORELLE INITIAL
-         MXE%dY0dt = 0.0d0
+         MXE%dB0dt = 0.0d0
 
       endif
                         
       err = OK()
 
       return
-      end subroutine MXETimeSchemePredictY
+      end subroutine MXETimeSchemePredictB
 !======================================================================!
 ! MISE A JOUR DE LA STRUCTURE D'HISTORIQUE                             !
 !======================================================================!
