@@ -22,6 +22,20 @@
 ! LA RESOLUTION DE LA FONCTION D'EVERETT EST 2*N2+1
       integer, parameter, private            :: N2             = 256
       double precision, private              :: DBLN2          = 256.0d0
+! COEFFICIENT D'INTERPOLATION DE LAGRANGE
+      double precision, dimension(4,4), parameter  :: LagrCarre
+     &  = RESHAPE( (/
+     &   0.25d0,  0.25d0,  0.25d0,  0.25d0,
+     &   0.25d0, -0.25d0, -0.25d0,  0.25d0,
+     &   0.25d0,  0.25d0, -0.25d0, -0.25d0,
+     &   0.25d0, -0.25d0,  0.25d0, -0.25d0
+     &  /) , (/ 4, 4 /) )
+      double precision, dimension(3,3), parameter  :: LagrTrian
+     &  = RESHAPE( (/
+     &   0.5d0,  0.0d0,  0.5d0,
+     &   0.5d0, -0.5d0,  0.0d0,
+     &   0.0d0,  0.5d0, -0.5d0
+     &  /) , (/ 3, 3 /) )
 ! MU0
       double precision, private              :: mu0            = 1.0d0
 
@@ -1187,7 +1201,7 @@
    ! LA MATRICE EST PLEINE, IL FAUT L'AGGRANDIR
          allocate( tempMax(prevSize+defaultSize), stat=err )
          if(err==0) allocate( tempMin(prevSize+defaultSize), stat=err )
-         if(err /=0)then
+         if(err/=0)then
             message = 'memoire insuffisante'
             err = MEMORY_ERR()
             call WriteErrMessage( err, from, message )
@@ -1241,27 +1255,9 @@
       double precision, dimension(-N2:N2,-N2:N2)   :: E
        
 ! VARIABLES
-      double precision, dimension(4,4), save       :: LagrCarre
-      double precision, dimension(3,3), save       :: LagrTrian
-      logical, save                                :: init = .false.
-      
       integer, dimension(4)                        :: iHa, iHb
       double precision                             :: xi, eta, xieta
       integer                                      :: k
-
-! INITIALISATION DES MATRICES
-      if( .not. init )then
-         LagrCarre(1,1:4) = (/ 0.25d0 , 0.25d0 , 0.25d0 , 0.25d0 /)
-         LagrCarre(2,1:4) = (/ 0.25d0 ,-0.25d0 , 0.25d0 ,-0.25d0 /)
-         LagrCarre(3,1:4) = (/ 0.25d0 ,-0.25d0 ,-0.25d0 , 0.25d0 /)
-         LagrCarre(4,1:4) = (/ 0.25d0 , 0.25d0 ,-0.25d0 ,-0.25d0 /)
-
-         LagrTrian(1,1:3) = (/ 0.5d0 , 0.5d0, 0.0d0 /)
-         LagrTrian(2,1:3) = (/ 0.0d0 ,-0.5d0, 0.5d0 /)
-         LagrTrian(3,1:3) = (/ 0.5d0 , 0.0d0,-0.5d0 /)
-
-         init = .true.
-      endif
 
 ! CALCUL DE LA VALEUR INTERPOLLEE
       Everett = 0.0d0

@@ -12,6 +12,7 @@
 *.pyc
 *.so
 *.mod
+*.DS_Store
 
 # Fichiers de configuration#
 ############################
