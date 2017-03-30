@@ -314,7 +314,7 @@
       character(len=CST_BUFFLEN)                   :: message  = ''
 
 ! INITIALISATION
-      from = 'MXReversibility'
+      from = 'MXFluxDensity'
 
 ! VERIFICATION
       if(.not. PD%INITIALIZED)then

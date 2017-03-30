@@ -1,0 +1,49 @@
+!======================================================================!
+! Maxime Tousignant
+! mars 2017
+! maxime.tousignant@polymtl.ca
+!======================================================================!
+
+! 1D axe y
+
+!======================================================================!
+      integer, parameter, private                  :: nbLebQuad = 1
+      double precision, dimension(nbLebQuad,3), parameter, private    
+     &                                             :: LebCoord  =
+     &  RESHAPE( (/
+     &  0.0d0,
+
+     &  1.0d0,
+
+     &  0.0d0
+     &  /) , (/ nbLebQuad, 3 /) )
+
+! TENSEUR 3X3 ASSOCIES A CHACUN DES VECTEURS UNITAIRES
+      double precision, dimension(nbLebQuad,3,3), parameter, private
+     &                                             :: LebTensor =
+     &  RESHAPE( (/
+     &  0.0d0,
+
+     &  0.0d0,
+
+     &  0.0d0,
+
+     &  0.0d0,
+
+     &  1.0d0,
+
+     &  0.0d0,
+
+     &  0.0d0,
+
+     &  0.0d0,
+
+     &  0.0d0
+     &  /) , (/ nbLebQuad, 3, 3 /) )
+
+! EN 3D LA SOMME DES POIDS DOIT ETRE EGALE A 1
+      double precision, dimension(nbLebQuad), parameter, private
+     &                                             :: LebWeight =
+     &  (/
+     &  1.0d0
+     &  /)
