@@ -47,6 +47,7 @@
       double precision, dimension(3)               :: sh2cb    = 0.0d0
       double precision, dimension(3)               :: ch1cb    = 0.0d0
       double precision, dimension(3)               :: ch2cb    = 0.0d0
+      double precision, dimension(3)               :: Hinf     = 0.0d0
    ! ETAT DE L'INITIALISATION DE LA STRUCTURE DE DONNEE
       logical                                      :: init     = .false.
       end type AlphaBeta
@@ -237,6 +238,11 @@
          AB%sh2cb(i) = sinh(2.0d0*AB%c(i)/AB%b(i))
          AB%ch1cb(i) = cosh(AB%c(i)/AB%b(i))
          AB%ch2cb(i) = cosh(2.0d0*AB%c(i)/AB%b(i))
+      enddo
+
+! CALCUL DU CHAMP MAXIMAL POUR EVITER LES ERREURS MACHINES
+      do i = 1, AB%n
+         AB%Hinf(i) = 0.99d0*AB%b(i)*log(huge(1.0d0))
       enddo
 
 ! MISE A JOUR DU STATUT DE L'INITIALISATION
@@ -1328,6 +1334,18 @@
      &      sinh(xi)/( cosh(xi) + AB%ch2cb(i) )**2.0d0
       enddo
 
+! CALCUL ASYMPTOTIQUE
+      if( isnan(dDeltaM) )then
+         dDeltaM = 0.0d0
+         do i = 1, AB%n
+            if( abs(H) < 0.5d0*AB%Hinf(i) )then
+               xi = 2.0d0*H/AB%b(i)
+               dDeltaM = dDeltaM - 2.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
+     &            sinh(xi)/( cosh(xi) + AB%ch2cb(i) )**2.0d0
+            endif
+         enddo
+      endif
+
       return
       end function dDeltaM
 !======================================================================!
@@ -1351,6 +1369,19 @@
          Mrev = Mrev + AB%a(i)*sinh(H/AB%b(i))/
      &      ( cosh((abs(H)+AB%c(i))/AB%b(i))*AB%ch1cb(i) )
       enddo
+
+! CALCUL ASYMPTOTIQUE
+      if( isnan(Mrev) )then
+         Mrev = 0.0d0
+         do i = 1, AB%n
+            if( abs(H) > AB%Hinf(i) )then
+               Mrev = Mrev + AB%a(i)*tanh(H/AB%b(i))/AB%ch1cb(i)
+            else
+               Mrev = Mrev + AB%a(i)*sinh(H/AB%b(i))/
+     &      ( cosh((abs(H)+AB%c(i))/AB%b(i))*AB%ch1cb(i) )
+            endif
+         enddo
+      endif
 
       return
       end function Mrev
