@@ -5,6 +5,7 @@
       implicit none 
       integer, parameter                  :: CST_BUFFLEN       = 256
       double precision, parameter         :: CST_PI=3.1415926535897932d0
+      double precision, parameter         :: CST_GR=1.6180339887498948d0
       double precision, parameter         :: CST_DU=1.0d-6
 !      3846264338327950288419716939937510582097494d0
       end module ConstantMod

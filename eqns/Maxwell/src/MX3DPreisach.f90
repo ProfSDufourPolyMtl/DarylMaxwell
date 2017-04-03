@@ -26,6 +26,7 @@
 ! DONNEES POUR LA QUADRADURE D'INTEGRATION A LA SURFACE D'UNE SPHERE   !
 !======================================================================!
       include 'MX1DLebedevY.lbdv'
+! NOTE : PARTIE REVERSIBLE EN Y SEULEMENT EGALEMENT
 !       include 'MX3DLebedevO5.lbdv'
 !       include 'MX3DLebedevO7.lbdv'
 !       include 'MX3DLebedevO9.lbdv'

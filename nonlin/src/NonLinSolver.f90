@@ -81,7 +81,6 @@
       integer                                   :: maxTimeStep = 0
       
 ! DONNEES DU SOLVER
-! INTERRUPTEURS
       logical                                   :: buildMat    = .false.
       logical                                   :: diff        = .false.
       
@@ -106,10 +105,11 @@
       double precision                          :: DGdSNRMINF  = 0.0d0
 
 ! NON-LINEAIRE
+      logical                                   :: relax       = .true.
       integer                                   :: maxPicard   = 0
       integer                                   :: maxNewton   = 0
       double precision                          :: SolTol      = 0.0d0
-      double precision                          :: resTol      = 0.0d0    
+      double precision                          :: resTol      = 0.0d0
       
 ! SYSTEME GLOBAL
       integer                                   :: nbUnknown   = 0
@@ -120,7 +120,8 @@
       integer                                   :: nbDOF       = 0
       double precision                          :: SOLCj       = 1.0d0
       type(DoublePointer),dimension(:),pointer  :: SOL         => NULL()
-      double precision, dimension(:),pointer    :: t           => NULL()
+      double precision, dimension(:), pointer   :: t           => NULL()
+      double precision, dimension(:), pointer   :: SOLk        => NULL()
       double precision, dimension(:), pointer   :: dSOLdt      => NULL()
       double precision, dimension(:), pointer   :: dSOL        => NULL()
       double precision, dimension(:), pointer   :: RHS         => NULL()
@@ -150,6 +151,7 @@
       private                                   :: NLSAssembly
       private                                   :: StatusOfConvergence
       private                                   :: NLSNonLinearSolve
+      private                                   :: NLSRelaxation
       private                                   :: NLSSolveUnsteady
       private                                   :: NLSSolutionInitialize
       private                                   :: NLSSolutionUpdate
@@ -649,7 +651,8 @@
       if(err==0) allocate(NLS%SOL(MAXNBSOL),stat=err)
       do i = 1, MAXNBSOL
          if(err == 0) allocate(NLS%SOL(i)%DP(NLS%nbDOF), stat=err)
-      enddo 
+      enddo
+      if(err == 0) allocate(NLS%SOLk(NLS%nbDOF), stat=err)
       if(err == 0) allocate(NLS%dSOLdt(NLS%nbDOF), stat=err)
       if(err == 0) allocate(NLS%dSOL(NLS%nbDOF), stat=err)   
       if(err == 0) allocate(NLS%RHS(NLS%nbUnknown), stat=err)
@@ -791,6 +794,7 @@
 #endif
       if(associated(NLS%MD))        deallocate(NLS%MD)
       if(associated(NLS%ED))        deallocate(NLS%ED)
+      if(associated(NLS%SOLk))      deallocate(NLS%SOLk)
       if(associated(NLS%dSOLdt))    deallocate(NLS%dSOLdt)
       if(associated(NLS%dSOL))      deallocate(NLS%dSOL)
       if(associated(NLS%RHS))       deallocate(NLS%RHS)
@@ -810,6 +814,7 @@
 #endif
       nullify(NLS%MD)
       nullify(NLS%ED)
+      nullify(NLS%SOLk)
       nullify(NLS%dSOLdt)
       nullify(NLS%dSOL)
       nullify(NLS%RHS)
@@ -1031,65 +1036,111 @@
       end subroutine NLSSolve;
 !======================================================================!
 !                                                                      !
-!======================================================================!     
-      integer function StatusOfConvergence
-     &  (
-     &   NLS, SNRMP, DSNRMP, DSNRMINF, ResNRMP, Res0NRMP, iterNb, 
-     &   maxIter
-     &  )
-      implicit none
+!======================================================================!
+      subroutine NLSSolveUnsteady(NLS, err)
+      implicit none 
 ! ARGUMENT(S)
       type(NLSData), intent(inout)              :: NLS
-      double precision, intent(in)              :: SNRMP
-      double precision, intent(in)              :: DSNRMP
-      double precision, intent(in)              :: DSNRMINF
-      double precision, intent(in)              :: ResNRMP
-      double precision, intent(in)              :: Res0NRMP
-      integer, intent(in)                       :: iterNb
-      integer, intent(in)                       :: maxIter
+      integer, intent(out)                      :: err
 
-! FONCTIONS
-      logical                                   :: ISNAN
-      double precision                          :: ResTol
-      double precision                          :: SolTol
+! VARIABLES
+      double precision                          :: ti, tf
+      double precision                          :: dt
+      character(len=CST_BUFFLEN)                :: from
+      character(len=CST_BUFFLEN)                :: message
       
-! EVALUATION DES TOLERENCES
-      ResTol = NLS%ResTol*(Res0NRMP + 1.0d0)
-      SolTol = NLS%SolTol*(SNRMP  + 1.0d0)
+      DOUBLE PRECISION, DIMENSION(6)            :: XI,YI,W
+      INTEGER                                   :: I, J, N
+      double precision                          :: en
+      double precision                          :: yn
+      double precision                          :: time
+      logical                                   :: restart
+      logical                                   :: NewtonFailure   
 
-! VERIFICATION DE L'ETAT DE CONVERGENCE
-      if (DSNRMP <= SolTol .and. ResNRMP <= ResTol .and. 
-     &   iterNb <= maxIter)then
-         write(IOS_STDOUT,'(a)')
-     &   '============================================================='
-         write(IOS_STDOUT,'(a)') 
-     &   '               CONVERGENCE DES ITERATIONS :-)                '
-         write(IOS_STDOUT,'(a)')
-     &   '============================================================='
-
-         StatusOfConvergence = CONVERGENCE
-         return
-      endif 
-
-      SolTol = DSNRMP
-      if(SNRMP > 1.0d-12) SolTol = SolTol/SNRMP
+      from = 'NLSNLSSolveUnsteady'
+      message = ''
       
-      if( SolTol >= DIVTOL .or. ResNRMP >= DIVTOL .or.
-     &    ISNAN(SolTol) .or. ISNAN(ResNRMP)) then
+! INITIALISATION
+      time = getTime(NLS%TSD, err)
+      
+! BOUCLE TRANSITOIRE
+      do while (err == OK() .and. NLS%timeStep <= NLS%maxTimeStep .and. 
+     &          time <=  NLS%EndTime + 1.0d-4*getTimeStep(NLS%TSD, err))
+
+         write(IOS_STDOUT,*)
+         write(IOS_STDOUT,*)
          write(IOS_STDOUT,'(a)')
      &   '============================================================='
+         write(IOS_STDOUT,'(a,i0)')
+     &      'PAS DE TEMPS :  ', NLS%timeStep
+         write(IOS_STDOUT,'(a,e11.4)')
+     &      'TEMPS        : ', time
          write(IOS_STDOUT,'(a)') 
-     &   '               DIVERGENCE DES ITERATIONS :-(                 '
-         write(IOS_STDOUT,'(a)')
      &   '============================================================='
+! RESOLUTION 
+         call cpu_time(time=ti)
+         call NLSNonLinearSolve( NLS, err )
+         call cpu_time(time=tf)
+         if(IOS_STATISTICS) 
+     &      call runtime('Resolution  non-lineaire', ti, tf)
 
-         StatusOfConvergence = DIVERGENCE
-         return
-      endif 
+! GESTION DE L'HISTORIQUE
+         call NLSHistory( NLS, NLS%timeStep, err )    
 
-      StatusOfConvergence = GOON
-      return 
-      end function StatusOfConvergence
+! SOLUTION CONVERGEE
+         if(err == CONVERGENCE)then
+
+! ECRITURE DE LA SOLUTION
+            call NLSWriteSolution( NLS, './sol/iter', err )
+               
+! APPEL DE LA MISE A JOUR 
+            NewtonFailure = .false.
+            call NLSTimeStepUpdate( NLS, restart, NewtonFailure, err )
+
+! COPIE OU REINITIALISATION DE LA SOLUTION
+            if(.not. restart)then 
+               NLS%timeStep = NLS%timeStep + 1
+               time         = getTime(NLS%TSD, err)
+               call DCOPY(NLS%nbDOF,NLS%SOL(1)%DP,1,NLS%SOL(2)%DP,1)
+            else
+               call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
+            endif
+
+            err = OK()
+
+! SI ON A ATTEINT L'ETAT STATIONNAIRE
+         elseif(err == STATIONARY)then
+            if(NLS%timeStep > 1)then 
+               write(IOS_STDOUT,'(a)')
+     &         "Etat stationnaire atteint, fin des iterations."
+            endif
+            call NLSWriteSolution(NLS, './sol/iter', err)
+            err = OK()
+            return
+            
+! SOLUTION NON CONVERGEE
+         elseif(NLS%WithRestart)then 
+! APPEL DE LA MISE A JOUR 
+            NewtonFailure = .true.
+            call NLSTimeStepUpdate( NLS, restart, NewtonFailure, err )
+
+! REINITIALISATION DE LA SOLUTION 
+            call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
+         
+         else
+! ECRITURE DE LA SOLUTION ERRONEE
+            call NLSWriteSolution( NLS, './sol/error', err )            
+            err = FAILURE()
+            call WriteErrMessage( err,'NLSSolveUnsteady' )
+            return
+         endif 
+      enddo
+
+! GESTION DE L'HISTORIQUE
+      call NLSHistory( NLS, NLS%timeStep, err )
+
+      return
+      end subroutine NLSSolveUnsteady
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -1103,6 +1154,7 @@
       integer                                   :: iterNb
       integer                                   :: SOC 
 
+      logical                                   :: reassemble
       double precision                          :: SNRMP
       double precision                          :: dSNRMP
       double precision                          :: dSNRMWRMS
@@ -1113,6 +1165,7 @@
       double precision                          :: resRel
       double precision                          :: ti
       double precision                          :: tf
+      double precision                          :: alpha
       integer                                   :: m
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
@@ -1143,7 +1196,7 @@
       write(IOS_STDOUT,'(a)') 'Initialisation'
       write(IOS_STDOUT,'(a)') '--------------'
 
-      iterNb      = 0
+      iterNb       = 0
       NLS%buildMat = .true.
 
       if(NLS%maxPicard > 0) then 
@@ -1258,24 +1311,27 @@
             if(IOS_STATISTICS) 
      &      call runtime('Resolution lineaire', ti, tf)
 
-! MISE-A-JOUR DE LA SOLUTION
-            call NLSSolutionUpdate(NLS,err)
-
 ! A LA DERNIERE ITERATION PREPARE LA BOUCLE DE NEWTON SI NECESSAIRE
             if(iterNb == NLS%maxPicard -1 .and. NLS%maxNewton > 0) then 
                NLS%diff = .true.
             endif 
 
-! ASSEMBLAGE
-            call cpu_time(time=ti)
-            call NLSAssembly(NLS, err)
-            if(err /= OK())then
-               err = FAILURE()
-               call WriteErrMessage(err, from, 'Assemblage')
-               return
+! CALCUL DU FACTEUR DE RELAXATION OPTIMAL ET MISE A JOUR DE LA SOLUTION
+            call NLSSolutionUpdate( NLS, resNRMP, P, 
+     &                              alpha, reassemble, err )
+
+! ASSEMBLAGE SI PAS DEJA FAIT
+            if( reassemble )then
+               call cpu_time(time=ti)
+               call NLSAssembly(NLS, err)
+               if(err /= OK())then
+                  err = FAILURE()
+                  call WriteErrMessage(err, from, 'Assemblage')
+                  return
+               endif
+               call cpu_time(time=tf)
+               if(IOS_STATISTICS) call runtime('Assemblage', ti, tf)
             endif
-            call cpu_time(time=tf)
-            if(IOS_STATISTICS) call runtime('Assemblage', ti, tf)
 
 ! CALCUL DES ERREURS ABSOLUES ET RELATIVE          
             dSNRMP   = DNRMP(NLS%nbDOF, NLS%dSOL, P)
@@ -1371,22 +1427,24 @@
             if(IOS_STATISTICS) 
      &      call runtime('Resolution lineaire', ti, tf)
 
-! MISE-A-JOUR DE LA SOLUTION
-            call NLSSolutionUpdate(NLS,err)
+! CALCUL DU FACTEUR DE RELAXATION OPTIMAL ET MISE A JOUR DE LA SOLUTION
+            call NLSSolutionUpdate( NLS, resNRMP, P, 
+     &                              alpha, reassemble, err )
 
-! ASSEMBLAGE DU SYSTEME GLOBALE POUR UK
-            call cpu_time(time=ti)
-            call NLSAssembly(NLS, err)
-            if(err /= OK())then
-               err = FAILURE()
-               call WriteErrMessage(err, from, 'Assemblage')
-               return
+! ASSEMBLAGE SI PAS DEJA FAIT
+            if( reassemble )then
+               call cpu_time(time=ti)
+               call NLSAssembly(NLS, err)
+               if(err /= OK())then
+                  err = FAILURE()
+                  call WriteErrMessage(err, from, 'Assemblage')
+                  return
+               endif
+               call cpu_time(time=tf)
+               if(IOS_STATISTICS) call runtime('Assemblage', ti, tf)
             endif
-            call cpu_time(time=tf)
-            if(IOS_STATISTICS) call runtime('Assemblage', ti, tf)
             
 ! CALCUL DES ERREURS ABSOLUES ET RELATIVE
-            
             dSNRMP   = DNRMP(NLS%nbDOF, NLS%dSOL, P)
             dSNRMINF = DNRMINF(NLS%nbUnknown, NLS%dSOL)
             dSNRMWRMS= WRMSNRM(NLS%nbUnknown,NLS%dSol,NLS%SOL(3)%DP)
@@ -1456,113 +1514,6 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine NLSSolveUnsteady(NLS, err)
-      implicit none 
-! ARGUMENT(S)
-      type(NLSData), intent(inout)              :: NLS
-      integer, intent(out)                      :: err
-
-! VARIABLES
-      double precision                          :: ti, tf
-      double precision                          :: dt
-      character(len=CST_BUFFLEN)                :: from
-      character(len=CST_BUFFLEN)                :: message
-      
-      DOUBLE PRECISION, DIMENSION(6)            :: XI,YI,W
-      INTEGER                                   :: I, J, N
-      double precision                          :: en
-      double precision                          :: yn
-      double precision                          :: time
-      logical                                   :: restart
-      logical                                   :: NewtonFailure   
-
-      from = 'NLSNLSSolveUnsteady'
-      message = ''
-      
-! INITIALISATION
-      time = getTime(NLS%TSD, err)
-      
-! BOUCLE TRANSITOIRE
-      do while (err == OK() .and. NLS%timeStep <= NLS%maxTimeStep .and. 
-     &          time <=  NLS%EndTime + 1.0d-4*getTimeStep(NLS%TSD, err))
-
-         write(IOS_STDOUT,*)
-         write(IOS_STDOUT,*)
-         write(IOS_STDOUT,'(a)')
-     &   '============================================================='
-         write(IOS_STDOUT,'(a,i0)')
-     &      'PAS DE TEMPS :  ', NLS%timeStep
-         write(IOS_STDOUT,'(a,e11.4)')
-     &      'TEMPS        : ', time
-         write(IOS_STDOUT,'(a)') 
-     &   '============================================================='
-! RESOLUTION 
-         call cpu_time(time=ti)
-         call NLSNonLinearSolve( NLS, err )
-         call cpu_time(time=tf)
-         if(IOS_STATISTICS) 
-     &      call runtime('Resolution  non-lineaire', ti, tf)
-
-! GESTION DE L'HISTORIQUE
-         call NLSHistory( NLS, NLS%timeStep, err )    
-
-! SOLUTION CONVERGEE
-         if(err == CONVERGENCE)then
-
-! ECRITURE DE LA SOLUTION
-            call NLSWriteSolution( NLS, './sol/iter', err )
-               
-! APPEL DE LA MISE A JOUR 
-            NewtonFailure = .false.
-            call NLSTimeStepUpdate( NLS, restart, NewtonFailure, err )
-
-! COPIE OU REINITIALISATION DE LA SOLUTION
-            if(.not. restart)then 
-               NLS%timeStep = NLS%timeStep + 1
-               time         = getTime(NLS%TSD, err)
-               call DCOPY(NLS%nbDOF,NLS%SOL(1)%DP,1,NLS%SOL(2)%DP,1)
-            else
-               call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
-            endif
-
-            err = OK()
-
-! SI ON A ATTEINT L'ETAT STATIONNAIRE
-         elseif(err == STATIONARY)then
-            if(NLS%timeStep > 1)then 
-               write(IOS_STDOUT,'(a)')
-     &         "Etat stationnaire atteint, fin des iterations."
-            endif
-            call NLSWriteSolution(NLS, './sol/iter', err)
-            err = OK()
-            return
-            
-! SOLUTION NON CONVERGEE
-         elseif(NLS%WithRestart)then 
-! APPEL DE LA MISE A JOUR 
-            NewtonFailure = .true.
-            call NLSTimeStepUpdate( NLS, restart, NewtonFailure, err )
-
-! REINITIALISATION DE LA SOLUTION 
-            call DCOPY(NLS%nbDOF,NLS%SOL(2)%DP,1,NLS%SOL(1)%DP,1)
-         
-         else
-! ECRITURE DE LA SOLUTION ERRONEE
-            call NLSWriteSolution( NLS, './sol/error', err )            
-            err = FAILURE()
-            call WriteErrMessage( err,'NLSSolveUnsteady' )
-            return
-         endif 
-      enddo
-
-! GESTION DE L'HISTORIQUE
-      call NLSHistory( NLS, NLS%timeStep, err )
-
-      return
-      end subroutine NLSSolveUnsteady
-!======================================================================!
-!                                                                      !
-!======================================================================!
       subroutine NLSSolutionInitialize(NLS,err)
       implicit none
 ! ARGUMENTS
@@ -1620,31 +1571,44 @@
       err = OK()
 
       return
-      end subroutine NLSSolutionInitialize     
+      end subroutine NLSSolutionInitialize
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine NLSSolutionUpdate(NLS,err)
+      subroutine NLSSolutionUpdate( NLS, resNRMPk, P, alpha,
+     &   reassemble, err )
       implicit none
-! ARGUMENTS
+! ARGUMENT(S)
       type(NLSData), intent(inout)              :: NLS
-      integer, intent(out)                      :: err 
+      double precision, intent(in)              :: ResNRMPk
+      double precision, intent(in)              :: P
+      double precision, intent(out)             :: alpha
+      logical, intent(out)                      :: reassemble
+      integer, intent(out)                      :: err
 
 ! VARIABLES
       character(len=CST_BUFFLEN)                :: from
       character(len=CST_BUFFLEN)                :: message
-      double precision                          :: relaxation
       
 ! INITIALISATION
       from = 'NLSSolutionUpdate'
       message = ''
-      
-! FACTEUR DE RELAXATION
-      relaxation = 1.0d0
 
-! AJOUT DE LA CORRECTION 
-      call DAPERMXPY( NLS%nbUnknown, relaxation, NLS%PERM, NLS%dSOL,
-     &     NLS%SOL(1)%DP)
+! CALCUL DU FACTEUR DE RELAXATION OPTIMAL ET MISE A JOUR DE LA SOLUTION
+      if( NLS%relax )then
+         call NLSRelaxation( NLS, resNRMPk, P, alpha, reassemble, err )
+      else
+         alpha = 1.0d0
+         reassemble = .true.
+         call DAPERMXPY( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
+     &      NLS%SOL(1)%DP )
+         err = OK()
+      endif
+      if(err /= OK())then
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'Relaxation')
+         return
+      endif
       
 ! AIGUILLAGE 
       select case(trim(NLS%equation))
@@ -1668,7 +1632,123 @@
          
       err = OK()
       return
-      end subroutine NLSSolutionUpdate      
+      end subroutine NLSSolutionUpdate 
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine NLSRelaxation( NLS, resNRMPk, P,
+     &                          alpha, reassemble, err )
+      implicit none
+! ARGUMENT(S)
+      type(NLSData), intent(inout)              :: NLS
+      double precision, intent(in)              :: ResNRMPk
+      double precision, intent(in)              :: P
+      double precision, intent(out)             :: alpha
+      logical, intent(out)                      :: reassemble
+      integer, intent(out)                      :: err
+
+! VARIABLE(S)
+      logical                                   :: buildMat
+      logical                                   :: diff
+      logical                                   :: cond
+      integer                                   :: i
+      integer, parameter                        :: nbIterMax   = 6
+      double precision, dimension(0:nbIterMax)  :: resNRMPkp1
+      double precision                          :: ti, tf
+
+! GESTION D'ERREURS
+      character(len=CST_BUFFLEN)                :: from
+      character(len=CST_BUFFLEN)                :: message
+      
+! INITIALISATION
+      from = 'NLSRelaxation'
+      message = ''      
+
+! ITERATION INITIALE -------------------------------------------------
+      i = 0
+      alpha = 1.0d0
+
+   ! COPIE DE SOL_k
+      call DCOPY(NLS%nbDOF,NLS%SOL(1)%DP,1,NLS%SOLk,1)
+
+   ! MISE A JOUR DE LA SOLUTION
+      call DAPERMXPY2( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
+     &     NLS%SOLk, NLS%SOL(1)%DP )
+
+   ! CALCUL DU RESIDU AVEC ASSEMBLAGE
+   ! NOTE: ON ASSEMBLE AU COMPLET AU CAS OU CA PASSE DU PREMIER COUP
+      call cpu_time(time=ti)
+      call NLSAssembly(NLS, err)
+      if(err /= OK())then
+         err = FAILURE()
+         call WriteErrMessage(err, from, 'Assemblage')
+         return
+      endif
+      call cpu_time(time=tf)
+      if(IOS_STATISTICS) call runtime('Assemblage', ti, tf)
+      resNRMPkp1(0) = DNRMP( NLS%nbUnknown, NLS%RHS, P )
+
+   ! VERIFICATION DE LA CONDITION D'ARRET
+      if( resNRMPkp1(0)<=0.5d0*resNRMPk )then
+         reassemble = .false.
+         return
+      endif
+
+
+! ITERATION SUPPLEMENTAIRES (ALGORITHME DE FUJIWARA 1993 MODIFIE) ----
+! NOTES : A CHAQUE ITERATION, ON DIVISE LE FACTEUR DE RELAXATION PAR LE
+!         NOMBRE D'OR. ON ARRETE SI LE RESIDU AUGMENTE.
+
+   ! ON SAUVEGARDE LES DONNEES ACTUELLES POUR RESTITUTION
+      buildMat = NLS%buildMat
+      diff     = NLS%diff
+      
+   ! PARAMETRES POUR L'ASSEMBLAGE
+      NLS%buildMat = .false.
+      NLS%diff     = .false.
+      reassemble   = .true.
+
+      cond = .true.
+      do while( cond )
+
+   ! MISE A JOUR DU FACTEUR DE RELAXATION
+         i = i+1
+         alpha = alpha/CST_GR
+
+   ! MISE A JOUR DE LA SOLUTION
+         call DAPERMXPY2( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
+     &      NLS%SOLk, NLS%SOL(1)%DP )
+
+   ! CALCUL DU RESIDU
+         call NLSAssembly(NLS, err)
+         if(err /= OK())then
+            err = FAILURE()
+            call WriteErrMessage(err, from, 'Assemblage')
+            return
+         endif
+         resNRMPkp1(i) = DNRMP( NLS%nbUnknown, NLS%RHS, P )
+
+   ! VERIFICATION DE LA CONDITION
+         if( resNRMPkp1(i)<=0.5d0*resNRMPk .or. i==nbIterMax )then
+            cond = .false.
+      ! RETOUR AU FACTEUR DE RELAXATION PRECEDENT
+         elseif( resNRMPkp1(i)>resNRMPkp1(i-1) .and.
+     &           resNRMPkp1(i-1)<resNRMPk )then
+            alpha = alpha*CST_GR
+            call DAPERMXPY2( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
+     &         NLS%SOLk, NLS%SOL(1)%DP )
+            cond = .false.
+         endif
+
+      enddo
+      
+! RESTITUTION DES DONNEES D'ENTREE
+      NLS%buildMat = buildMat
+      NLS%diff     = diff
+
+      err = OK()
+      return
+      end subroutine NLSRelaxation     
 !======================================================================!
 !                                                                      !
 !======================================================================!
@@ -1966,5 +2046,66 @@
       end subroutine NLSHistory
 !======================================================================!
 !                                                                      !
-!======================================================================! 
+!======================================================================!    
+      integer function StatusOfConvergence
+     &  (
+     &   NLS, SNRMP, DSNRMP, DSNRMINF, ResNRMP, Res0NRMP, iterNb, 
+     &   maxIter
+     &  )
+      implicit none
+! ARGUMENT(S)
+      type(NLSData), intent(inout)              :: NLS
+      double precision, intent(in)              :: SNRMP
+      double precision, intent(in)              :: DSNRMP
+      double precision, intent(in)              :: DSNRMINF
+      double precision, intent(in)              :: ResNRMP
+      double precision, intent(in)              :: Res0NRMP
+      integer, intent(in)                       :: iterNb
+      integer, intent(in)                       :: maxIter
+
+! FONCTIONS
+      logical                                   :: ISNAN
+      double precision                          :: ResTol
+      double precision                          :: SolTol
+      
+! EVALUATION DES TOLERENCES
+      ResTol = NLS%ResTol*(Res0NRMP + 1.0d0)
+      SolTol = NLS%SolTol*(SNRMP  + 1.0d0)
+
+! VERIFICATION DE L'ETAT DE CONVERGENCE
+      if (DSNRMP <= SolTol .and. ResNRMP <= ResTol .and. 
+     &   iterNb <= maxIter)then
+         write(IOS_STDOUT,'(a)')
+     &   '============================================================='
+         write(IOS_STDOUT,'(a)') 
+     &   '               CONVERGENCE DES ITERATIONS :-)                '
+         write(IOS_STDOUT,'(a)')
+     &   '============================================================='
+
+         StatusOfConvergence = CONVERGENCE
+         return
+      endif 
+
+      SolTol = DSNRMP
+      if(SNRMP > 1.0d-12) SolTol = SolTol/SNRMP
+      
+      if( SolTol >= DIVTOL .or. ResNRMP >= DIVTOL .or.
+     &    ISNAN(SolTol) .or. ISNAN(ResNRMP)) then
+         write(IOS_STDOUT,'(a)')
+     &   '============================================================='
+         write(IOS_STDOUT,'(a)') 
+     &   '               DIVERGENCE DES ITERATIONS :-(                 '
+         write(IOS_STDOUT,'(a)')
+     &   '============================================================='
+
+         StatusOfConvergence = DIVERGENCE
+         return
+      endif 
+
+      StatusOfConvergence = GOON
+      return 
+      end function StatusOfConvergence
+!======================================================================!
+!                                                                      !
+!======================================================================!  
       end module NonLinSolverMod   

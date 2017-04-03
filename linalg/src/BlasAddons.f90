@@ -258,19 +258,43 @@
 
 ! VARIABLES
       integer                                   :: i 
-      integer                                   :: K
 
 ! VERIFICATION 
       if(A == 0.0d0) return
 
 ! CORPS DE LA FONCTION
       do i = 1, N
-         K = PERM(i)
-         Y(i) = Y(i) + A*X(K)
+         Y(i) = Y(i) + A*X(PERM(i))
       enddo
 
       return
       end subroutine DAPERMXPY
+!======================================================================!
+!                                                                      !
+!======================================================================!
+      subroutine DAPERMXPY2(N,A,PERM,X,Y1,Y2)
+      implicit none 
+! ARGUMENT 
+      integer, intent(in)                             :: N
+      double precision, intent(in)                    :: A
+      integer, dimension(:), intent(in)               :: PERM
+      double precision, dimension(:), intent(in)      :: X
+      double precision, dimension(:), intent(in)      :: Y1
+      double precision, dimension(:), intent(out)     :: Y2
+
+! VARIABLES
+      integer                                   :: i 
+
+! VERIFICATION 
+      if(A == 0.0d0) return
+
+! CORPS DE LA FONCTION
+      do i = 1, N
+         Y2(i) = Y1(i) + A*X(PERM(i))
+      enddo
+
+      return
+      end subroutine DAPERMXPY2
 !======================================================================!
 !                                                                      !
 !======================================================================!
