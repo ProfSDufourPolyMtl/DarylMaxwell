@@ -25,10 +25,10 @@
 !======================================================================!
 ! DONNEES POUR LA QUADRADURE D'INTEGRATION A LA SURFACE D'UNE SPHERE   !
 !======================================================================!
-      include 'MX1DLebedevY.lbdv'
+!       include 'MX1DLebedevY.lbdv'
 ! NOTE : PARTIE REVERSIBLE EN Y SEULEMENT EGALEMENT
 !       include 'MX3DLebedevO5.lbdv'
-!       include 'MX3DLebedevO7.lbdv'
+      include 'MX3DLebedevO7.lbdv'
 !       include 'MX3DLebedevO9.lbdv'
 !       include 'MX3DLebedevO11.lbdv'
       
@@ -114,8 +114,9 @@
       private                             :: Everett
       private                             :: DaEverett
       private                             :: DbEverett
-      private                             :: DeltaM
-      private                             :: dDeltaM
+      private                             :: Mirr
+      private                             :: dMirr
+      private                             :: d2Mirr
       private                             :: Mrev
       private                             :: dMrev
       private                             :: d2Mrev
@@ -141,7 +142,6 @@
 ! VARIABLES
       type(AlphaBeta), target                      :: AB
       integer                                      :: i, j
-      double precision                             :: Msat
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -323,8 +323,7 @@
       integer, intent(out)                         :: err
 
 ! VARIABLES
-      integer                                      :: i
-      double precision, dimension(nbLebQuad)       :: initMsati     
+      integer                                      :: i   
 
 ! GESTION DES ERREURS
       character(len=CST_BUFFLEN)                   :: from     = '' 
@@ -459,9 +458,9 @@
 ! EVALUATION DE L'INDUCTION
       B(1:3) = muScal*H(1:3)
 
-! 1D Y
-      B(1) = 0.0d0
-      B(3) = 0.0d0
+! ! 1D Y
+!       B(1) = 0.0d0
+!       B(3) = 0.0d0
 
       err = OK()
 
@@ -508,9 +507,9 @@
       mu(2,1:3) = (/ 0.0d0 , muScal, 0.0d0  /)
       mu(3,1:3) = (/ 0.0d0 , 0.0d0 , muScal /)
 
-! 1D Y
-      mu(1,1) = 0.0d0
-      mu(3,3) = 0.0d0
+! ! 1D Y
+!       mu(1,1) = 0.0d0
+!       mu(3,3) = 0.0d0
 
       err = OK()
 
@@ -1044,13 +1043,13 @@
 
 ! CHAMP DECROISSANT
       elseif( SP%var < 0 )then
-         calcDMDH = 2.0d0*
+         calcDMDH = -2.0d0*
      &      DbEverett( AB, SP%lastMax, SP%lastMin )
 
 ! CHAMP STAGNAGNT
       else
          calcDMDH = 
-     &      DaEverett( AB, SP%lastMax, SP%lastMin ) +
+     &      DaEverett( AB, SP%lastMax, SP%lastMin ) -
      &      DbEverett( AB, SP%lastMax, SP%lastMin )
       endif
       
@@ -1197,23 +1196,24 @@
       double precision                             :: Hb
        
 ! VARIABLES
-      double precision                             :: Fa, Fb
+      double precision                             :: Mirra, Mirrb
+      double precision                             :: dMirra, dMirrb
 
 ! CALCUL DE LA FONCTION D'EVERETT
 
-   ! alpha>0 et beta>0 ou alpha<0 et beta<0
-      if( Ha*Hb >= 0 )then
+   ! Partie irreversible
+   ! si alpha>0 et beta>0 ou alpha<0 et beta<0
+      if( Ha*Hb < 0 )then
+         Mirra   = Mirr(AB,Ha)
+         Mirrb   = Mirr(AB,Hb)
+         dMirra  = dMirr(AB,Ha)
+         dMirrb  = dMirr(AB,Hb)
+         Everett = 2.0d0*Mirra*Mirrb 
+     &      + Ha*dMirra*Mirrb + Hb*Mirra*dMirrb
+         Everett = Everett/AB%Mrem
 
-   ! CAS PUREMENT REVERSIBLE
-         Everett = 0.0d0
-
-   ! alpha>0 et beta<0
       else
-
-   ! CAS PUREMENT IRREVERSIBLE
-         Fa = AB%Mrem - DeltaM( AB, Ha )
-         Fb = AB%Mrem - DeltaM( AB, Hb )
-         Everett = Fa*Fb/AB%Mrem
+         Everett = 0.0d0
 
       endif
 
@@ -1229,25 +1229,27 @@
       type(AlphaBeta)                              :: AB
       double precision                             :: Ha
       double precision                             :: Hb
-       
+
 ! VARIABLES
-      double precision                             :: dFa, Fb
+      double precision                             :: Mirrb
+      double precision                             :: dMirra, dMirrb
+      double precision                             :: d2Mirra
 
-! CALCUL DE LA FONCTION D'EVERETT
+! CALCUL DE LA DERIVEE DE LA FONCTION D'EVERETT
 
-   ! alpha>0 et beta>0 ou alpha<0 et beta<0
-      if( Ha*Hb >= 0 )then
-
-   ! CAS PUREMENT REVERSIBLE
-         DaEverett = 0.0d0
-
-   ! alpha>0 et beta<0
+   ! Partie irreversible
+   ! si alpha>0 et beta>0 ou alpha<0 et beta<0
+      if( Ha*Hb < 0 )then
+         Mirrb   = Mirr(AB,Hb)
+         dMirra  = dMirr(AB,Ha)
+         dMirrb  = dMirr(AB,Hb)
+         d2Mirra = d2Mirr(AB,Ha) 
+         DaEverett = 3.0d0*dMirra*Mirrb 
+     &      + Ha*d2Mirra*Mirrb + Hb*dMirra*dMirrb
+         DaEverett = DaEverett/AB%Mrem
+         
       else
-
-   ! CAS PUREMENT IRREVERSIBLE
-         dFa = -dDeltaM( AB, Ha )
-         Fb  = AB%Mrem - DeltaM( AB, Hb )
-         DaEverett = dFa*Fb/AB%Mrem
+         DaEverett = 0.0d0
 
       endif
 
@@ -1263,92 +1265,32 @@
       type(AlphaBeta)                              :: AB
       double precision                             :: Ha
       double precision                             :: Hb
-       
+
 ! VARIABLES
-      double precision                             :: Fa, dFb
+      double precision                             :: Mirra
+      double precision                             :: dMirra, dMirrb
+      double precision                             :: d2Mirrb
 
-! CALCUL DE LA FONCTION D'EVERETT
+! CALCUL DE LA DERIVEE DE LA FONCTION D'EVERETT
 
-   ! alpha>0 et beta>0 ou alpha<0 et beta<0
-      if( Ha*Hb >= 0 )then
+   ! Partie irreversible
+   ! si alpha>0 et beta>0 ou alpha<0 et beta<0
+      if( Ha*Hb < 0 )then
+         Mirra   = Mirr(AB,Ha)
+         dMirra  = dMirr(AB,Ha)
+         dMirrb  = dMirr(AB,Hb)
+         d2Mirrb = d2Mirr(AB,Hb) 
+         DbEverett = 3.0d0*Mirra*dMirrb 
+     &      + Ha*dMirra*dMirrb + Hb*Mirra*d2Mirrb
+         DbEverett = DbEverett/AB%Mrem
 
-   ! CAS PUREMENT REVERSIBLE
-         DbEverett = 0.0d0
-
-   ! alpha>0 et beta<0
       else
-
-   ! CAS PUREMENT IRREVERSIBLE
-         Fa  = AB%Mrem - DeltaM( AB, Ha )
-         dFb = dDeltaM( AB, Hb )
-         DbEverett = Fa*dFb/AB%Mrem
+         DbEverett = 0.0d0
 
       endif
 
       return
       end function DbEverett
-!======================================================================!
-! FONCTION D'IRREVERSIBILE                                             !
-!======================================================================!
-      function DeltaM( AB, H )
-      implicit none
-      double precision                             :: DeltaM
-! ARGUMENTS
-      type(AlphaBeta)                              :: AB
-      double precision                             :: H
-
-! VARIABLES
-      integer                                      :: i
-
-! INITIALISATION
-      DeltaM = 0.0d0
-
-! CALCUL DE LA FONCTION D'IRREVERSIBILITE
-      do i = 1, AB%n
-         DeltaM = DeltaM + AB%a(i)*AB%sh2cb(i)/
-     &      ( cosh(2.0d0*H/AB%b(i)) + AB%ch2cb(i) )
-      enddo
-
-      return
-      end function DeltaM
-!======================================================================!
-! DERIVEE DE LA FONCTION IRREVERSIBILE                                 !
-!======================================================================!
-      function dDeltaM( AB, H )
-      implicit none
-      double precision                             :: dDeltaM
-! ARGUMENTS
-      type(AlphaBeta)                              :: AB
-      double precision                             :: H
-
-! VARIABLES
-      integer                                      :: i
-      double precision                             :: xi
-
-! INITIALISATION
-      dDeltaM = 0.0d0
-
-! CALCUL DE LA FONCTION D'IRREVERSIBILITE
-      do i = 1, AB%n
-         xi = 2.0d0*H/AB%b(i)
-         dDeltaM = dDeltaM - 2.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
-     &      sinh(xi)/( cosh(xi) + AB%ch2cb(i) )**2.0d0
-      enddo
-
-! CALCUL ASYMPTOTIQUE
-      if( isnan(dDeltaM) )then
-         dDeltaM = 0.0d0
-         do i = 1, AB%n
-            if( abs(H) < 0.5d0*AB%Hinf(i) )then
-               xi = 2.0d0*H/AB%b(i)
-               dDeltaM = dDeltaM - 2.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
-     &            sinh(xi)/( cosh(xi) + AB%ch2cb(i) )**2.0d0
-            endif
-         enddo
-      endif
-
-      return
-      end function dDeltaM
 !======================================================================!
 ! FONCTION REVERSIBLE                                                  !
 !======================================================================!
@@ -1361,28 +1303,17 @@
 
 ! VARIABLES
       integer                                      :: i
+      double precision                             :: xi
 
 ! INITIALISATION
-      Mrev = 0.0d0
+      Mrev = -AB%Mrem
 
-! CALCUL DE LA FONCTION D'IRREVERSIBILITE
+! CALCUL DE LA FONCTION REVERSIBLE
       do i = 1, AB%n
-         Mrev = Mrev + AB%a(i)*sinh(H/AB%b(i))/
-     &      ( cosh((abs(H)+AB%c(i))/AB%b(i))*AB%ch1cb(i) )
+         xi = (abs(H)+AB%c(i))/AB%b(i)
+         Mrev = Mrev + AB%a(i)*tanh(xi)
       enddo
-
-! CALCUL ASYMPTOTIQUE
-      if( isnan(Mrev) )then
-         Mrev = 0.0d0
-         do i = 1, AB%n
-            if( abs(H) > AB%Hinf(i) )then
-               Mrev = Mrev + AB%a(i)*tanh(H/AB%b(i))/AB%ch1cb(i)
-            else
-               Mrev = Mrev + AB%a(i)*sinh(H/AB%b(i))/
-     &      ( cosh((abs(H)+AB%c(i))/AB%b(i))*AB%ch1cb(i) )
-            endif
-         enddo
-      endif
+      Mrev = sign(Mrev,H)
 
       return
       end function Mrev
@@ -1398,20 +1329,22 @@
 
 ! VARIABLES
       integer                                      :: i
+      double precision                             :: xi
 
 ! INITIALISATION
       dMrev = 0.0d0
 
-! CALCUL DE LA FONCTION D'IRREVERSIBILITE
+! CALCUL DE LA DERIVEE DE LA FONCTION REVERSIBLE
       do i = 1, AB%n
+         xi = (abs(H)+AB%c(i))/AB%b(i)
          dMrev = dMrev + AB%a(i)/AB%b(i)/
-     &      cosh((H+AB%c(i))/AB%b(i))**2.0d0
+     &      cosh(xi)**2.0d0
       enddo
 
       return
       end function dMrev
 !======================================================================!
-! DERIVEE DE LA FONCTION REVERSIBLE                                    !
+! DERIVEE SECONDE DE LA FONCTION REVERSIBLE                            !
 !======================================================================!
       function d2Mrev( AB, H )
       implicit none
@@ -1422,18 +1355,136 @@
 
 ! VARIABLES
       integer                                      :: i
+      double precision                             :: xi
 
 ! INITIALISATION
       d2Mrev = 0.0d0
 
 ! CALCUL DE LA FONCTION D'IRREVERSIBILITE
       do i = 1, AB%n
+         xi = (abs(H)+AB%c(i))/AB%b(i)
          d2Mrev = d2Mrev - 2.0d0*AB%a(i)/AB%b(i)/AB%b(i)*
-     &      tanh((H+AB%c(i))/AB%b(i))/cosh((H+AB%c(i))/AB%b(i))**2.0d0
+     &      tanh(xi)/cosh(xi)**2.0d0
       enddo
+      d2Mrev = sign(d2Mrev,H)
 
       return
       end function d2Mrev
+!======================================================================!
+! FONCTION IRREVERSIBLE                                                !
+!======================================================================!
+      function Mirr( AB, H )
+      implicit none
+      double precision                             :: Mirr
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision                             :: H
+
+! VARIABLES
+      integer                                      :: i
+      double precision                             :: xi
+
+! INITIALISATION
+      Mirr = AB%Mrem
+
+! CALCUL DE LA FONCTION IRREVERSIBLE
+      do i = 1, AB%n
+         xi = 2.0d0*H/AB%b(i)
+         Mirr = Mirr - AB%a(i)*AB%sh2cb(i)/
+     &      ( cosh(xi) + AB%ch2cb(i) )
+      enddo
+
+      return
+      end function Mirr
+!======================================================================!
+! DERIVEE DE LA FONCTION IRREVERSIBLE                                  !
+!======================================================================!
+      function dMirr( AB, H )
+      implicit none
+      double precision                             :: dMirr
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision                             :: H
+
+! VARIABLES
+      integer                                      :: i
+      double precision                             :: xi
+
+! INITIALISATION
+      dMirr = 0.0d0
+
+! CALCUL DE LA DERIVEE DE LA FONCTION IRREVERSIBLE
+      do i = 1, AB%n
+         xi = 2.0d0*H/AB%b(i)
+         dMirr = dMirr + 2.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
+     &      sinh(xi)/( cosh(xi) + AB%ch2cb(i) )**2.0d0
+      enddo
+
+! CALCUL ASYMPTOTIQUE
+      if( isnan(dMirr) )then
+         dMirr = 0.0d0
+         do i = 1, AB%n
+            xi = 2.0d0*H/AB%b(i)
+            if( abs(H) < 0.5d0*AB%Hinf(i) )then
+               dMirr = dMirr + 2.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
+     &            sinh(xi)/( cosh(xi) + AB%ch2cb(i) )**2.0d0
+            else
+               dMirr = dMirr + 2.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
+     &            2.0d0*sign(exp(-abs(xi)),xi)
+            endif
+         enddo
+      endif
+
+      return
+      end function dMirr
+!======================================================================!
+! DERIVEE SECONDE DE LA FONCTION IRREVERSIBLE                          !
+!======================================================================!
+      function d2Mirr( AB, H )
+      implicit none
+      double precision                             :: d2Mirr
+! ARGUMENTS
+      type(AlphaBeta)                              :: AB
+      double precision                             :: H
+
+! VARIABLES
+      integer                                      :: i
+      double precision                             :: xi
+      double precision                             :: cosh2hb, sinh2hb
+
+! INITIALISATION
+      d2Mirr = 0.0d0
+
+! DERIVEE SECONDE DE LA FONCTION IRREVERSIBLE
+      do i = 1, AB%n
+         xi = 2.0d0*H/AB%b(i)
+         cosh2hb = cosh(xi)
+         sinh2hb = sinh(xi)
+         d2Mirr = d2Mirr + 4.0d0*AB%a(i)/AB%b(i)/AB%b(i)*AB%sh2cb(i)*
+     &      (cosh2hb-2.0d0*sinh2hb*sinh2hb/(cosh2hb+AB%ch2cb(i)))/
+     &      (cosh2hb+AB%ch2cb(i))**2.0d0
+      enddo
+
+! CALCUL ASYMPTOTIQUE
+      if( isnan(d2Mirr) )then
+      d2Mirr = 0.0d0
+      do i = 1, AB%n
+         xi = 2.0d0*H/AB%b(i) 
+         if( abs(H) < 0.5d0*AB%Hinf(i) )then
+         cosh2hb = cosh(xi)
+         sinh2hb = sinh(xi)
+         d2Mirr = d2Mirr + 4.0d0*AB%a(i)/AB%b(i)/AB%b(i)*AB%sh2cb(i)*
+     &      (cosh2hb-2.0d0*sinh2hb*sinh2hb/(cosh2hb+AB%ch2cb(i)))/
+     &      (cosh2hb+AB%ch2cb(i))**2.0d0
+         else
+         d2Mirr = d2Mirr - 4.0d0*AB%a(i)/AB%b(i)*AB%sh2cb(i)*
+     &      2.0d0*exp(-abs(xi))
+            endif
+         enddo
+      endif
+
+      return
+      end function d2Mirr
 !======================================================================!
 !                                                                      !
 !======================================================================!

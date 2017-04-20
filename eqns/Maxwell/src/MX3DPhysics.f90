@@ -204,6 +204,9 @@
          case('CONSTANT')
             PD%rho(material)%PQType = MX_CONSTANT
 
+         case('ANISOTROPE')
+            PD%rho(material)%PQType = MX_ANISOTROPE
+
          case('POWERLAW')
             PD%rho(material)%PQType = MX_POWERLAW
 

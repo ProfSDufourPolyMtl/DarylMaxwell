@@ -1152,6 +1152,7 @@
 
 ! VARIABLE(S)
       integer                                   :: iterNb
+      integer                                   :: failedIterNb
       integer                                   :: SOC 
 
       logical                                   :: reassemble
@@ -1317,7 +1318,7 @@
             endif 
 
 ! CALCUL DU FACTEUR DE RELAXATION OPTIMAL ET MISE A JOUR DE LA SOLUTION
-            call NLSSolutionUpdate( NLS, resNRMP, P, 
+            call NLSSolutionUpdate( NLS, resNRMP, P, failedIterNb,
      &                              alpha, reassemble, err )
 
 ! ASSEMBLAGE SI PAS DEJA FAIT
@@ -1392,10 +1393,11 @@
 !======================================================================!
 !                          BOUCLE DE NEWTON                            !
 !======================================================================!
-      if(NLS%maxNewton > 0) then 
-         iterNb     = 0
-         NLS%diff    = .true.
-         NLS%buildMat= .true.
+      if(NLS%maxNewton > 0) then
+         failedIterNb   = 0
+         iterNb         = 0
+         NLS%diff       = .true.
+         NLS%buildMat   = .true.
 
          write(IOS_STDOUT,*)
          write(IOS_STDOUT,'(a)') 'Iterations de Newton'
@@ -1406,7 +1408,7 @@
             write(IOS_STDOUT,1002)
          endif
 
-         do while(SOC == GOON .and. iterNb < NLS%maxNewton)
+         do while(SOC == GOON .and. failedIterNb < NLS%maxNewton)
 ! RESOLUTION DU SYSTEME GLOBAL
             call cpu_time(time=ti)         
             NLS%dSOL = 0.0d0
@@ -1428,7 +1430,7 @@
      &      call runtime('Resolution lineaire', ti, tf)
 
 ! CALCUL DU FACTEUR DE RELAXATION OPTIMAL ET MISE A JOUR DE LA SOLUTION
-            call NLSSolutionUpdate( NLS, resNRMP, P, 
+            call NLSSolutionUpdate( NLS, resNRMP, P, failedIterNb,
      &                              alpha, reassemble, err )
 
 ! ASSEMBLAGE SI PAS DEJA FAIT
@@ -1475,8 +1477,8 @@
          
                SOC = StatusOfConvergence
      &         (
-     &         NLS, SNRMP, dSNRMP, dSNRMINF, ResNRMP, Res0NRMP, iterNb, 
-     &         NLS%maxNewton
+     &         NLS, SNRMP, dSNRMP, dSNRMINF, ResNRMP, Res0NRMP, 
+     &         failedIterNb, NLS%maxNewton
      &         )            
             else
 ! ECRITURE DES ERREURS ABSOLUES INITIALES ET DE L'ERREUR RELATIVE
@@ -1485,8 +1487,8 @@
                
                SOC = StatusOfConvergence
      &         (
-     &         NLS, 0.0d0, dSNRMWRMS, dSNRMINF, ResNRMP, 0.0d0, iterNb, 
-     &         NLS%maxNewton
+     &         NLS, 0.0d0, dSNRMWRMS, dSNRMINF, ResNRMP, 0.0d0,
+     &         failedIterNb, NLS%maxNewton
      &         )
             endif
          enddo
@@ -1575,13 +1577,14 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine NLSSolutionUpdate( NLS, resNRMPk, P, alpha,
-     &   reassemble, err )
+      subroutine NLSSolutionUpdate( NLS, resNRMPk, P, failedIterNb,
+     &                              alpha, reassemble, err )
       implicit none
 ! ARGUMENT(S)
       type(NLSData), intent(inout)              :: NLS
       double precision, intent(in)              :: ResNRMPk
       double precision, intent(in)              :: P
+      integer, intent(inout)                    :: failedIterNb
       double precision, intent(out)             :: alpha
       logical, intent(out)                      :: reassemble
       integer, intent(out)                      :: err
@@ -1596,8 +1599,10 @@
 
 ! CALCUL DU FACTEUR DE RELAXATION OPTIMAL ET MISE A JOUR DE LA SOLUTION
       if( NLS%relax )then
-         call NLSRelaxation( NLS, resNRMPk, P, alpha, reassemble, err )
+         call NLSRelaxation( NLS, resNRMPk, P, failedIterNb,
+     &                       alpha, reassemble, err )
       else
+         failedIterNb = failedIterNb + 1 
          alpha = 1.0d0
          reassemble = .true.
          call DAPERMXPY( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
@@ -1636,13 +1641,14 @@
 !======================================================================!
 !                                                                      !
 !======================================================================!
-      subroutine NLSRelaxation( NLS, resNRMPk, P,
+      subroutine NLSRelaxation( NLS, resNRMPk, P, failedIterNb,
      &                          alpha, reassemble, err )
       implicit none
 ! ARGUMENT(S)
       type(NLSData), intent(inout)              :: NLS
       double precision, intent(in)              :: ResNRMPk
       double precision, intent(in)              :: P
+      integer, intent(inout)                    :: failedIterNb
       double precision, intent(out)             :: alpha
       logical, intent(out)                      :: reassemble
       integer, intent(out)                      :: err
@@ -1652,7 +1658,7 @@
       logical                                   :: diff
       logical                                   :: cond
       integer                                   :: i
-      integer, parameter                        :: nbIterMax   = 6
+      integer, parameter                        :: nbIterMax   = 10
       double precision, dimension(0:nbIterMax)  :: resNRMPkp1
       double precision                          :: ti, tf
 
@@ -1729,8 +1735,9 @@
          resNRMPkp1(i) = DNRMP( NLS%nbUnknown, NLS%RHS, P )
 
    ! VERIFICATION DE LA CONDITION
-         if( resNRMPkp1(i)<=0.5d0*resNRMPk .or. i==nbIterMax )then
+         if( resNRMPkp1(i)<=0.5d0*resNRMPk )then
             cond = .false.
+
       ! RETOUR AU FACTEUR DE RELAXATION PRECEDENT
          elseif( resNRMPkp1(i)>resNRMPkp1(i-1) .and.
      &           resNRMPkp1(i-1)<resNRMPk )then
@@ -1738,6 +1745,16 @@
             call DAPERMXPY2( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
      &         NLS%SOLk, NLS%SOL(1)%DP )
             cond = .false.
+
+   ! ECHEC DE L'AMELIORATION DE LA SOLUTION
+   ! NOTE : ON MET ALPHA A 0.1 AFIN D'ESSAYER DE SORTIR D'UN MINIMUM LOCAL
+         elseif( i==nbIterMax )then
+            alpha = 0.1d0
+            call DAPERMXPY2( NLS%nbUnknown, alpha, NLS%PERM, NLS%dSOL,
+     &         NLS%SOLk, NLS%SOL(1)%DP )
+            failedIterNb = failedIterNb + 1
+            cond = .false.
+
          endif
 
       enddo
